@@ -1,0 +1,36 @@
+name: EnlightenMe
+options:
+  bundleIdPrefix: ord
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+settingGroups:
+  app:
+    PRODUCT_BUNDLE_IDENTIFIER: ord.enlightenme
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: 1
+    SWIFT_VERSION: "6.0"
+    SWIFT_EMIT_LOC_STRINGS: true
+    ENABLE_PREVIEWS: true
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: true
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: YC9UFHH73D
+    INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+    INFOPLIST_KEY_UILaunchScreen_Generation: true
+    INFOPLIST_KEY_NSMicrophoneUsageDescription: "需要麦克风权限感知环境音量，并录制燃烧过程的声音。"
+    INFOPLIST_KEY_NSCameraUsageDescription: "结束时使用相机拍照或录视频打卡留念。"
+    INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "保存打卡照片或视频到相册。"
+    INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
+    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight"
+targets:
+  EnlightenMe:
+    type: application
+    platform: iOS
+    settings:
+      groups: [app]
+    sources:
+      - path: EnlightenMe
+    resources:
+      - path: EnlightenMe/Assets.xcassets
