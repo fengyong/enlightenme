@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 燃烧设置。修改后写入本地默认值，下次点燃生效。
+/// 燃烧设置。修改后写入本地默认值；时长立即生效，颜色随时可换。
 struct BurnSettingsView: View {
     @Binding var minutes: Int
     @Binding var palette: CandlePalette
@@ -45,7 +45,7 @@ struct BurnSettingsView: View {
 
                     Section {
                         Text(isBurning
-                             ? "正在燃烧中，时长修改将在下次点燃时生效；颜色随时可换。"
+                             ? "正在燃烧中，时长修改会立即影响本次燃烧；颜色随时可换。"
                              : "修改后会自动记住，下次打开 App 依然有效。")
                             .font(.footnote)
                             .foregroundStyle(.white.opacity(0.45))
