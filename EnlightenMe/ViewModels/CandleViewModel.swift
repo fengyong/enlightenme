@@ -7,7 +7,6 @@ final class CandleViewModel: ObservableObject {
     enum Phase: Equatable {
         case idle
         case burning
-        case finished
     }
 
     /// 燃烧时长（分钟），默认 30，持久化在 UserDefaults。
@@ -158,7 +157,7 @@ final class CandleViewModel: ObservableObject {
         updateIdleTimer()
     }
 
-    func reset() {
+    private func reset() {
         phase = .idle
         remaining = totalDuration
         level = 0
@@ -232,9 +231,6 @@ final class CandleViewModel: ObservableObject {
     private func finishBurn() {
         countdown?.invalidate()
         countdown = nil
-        pauseStartDate = nil
-        pausedByMotion = false
-        isPaused = false
         audio.stop()
         if recording {
             let session = recorder.finish()
@@ -245,11 +241,8 @@ final class CandleViewModel: ObservableObject {
                 showCheckIn = true
             }
         }
-        recording = false
-        phase = .finished
-        level = 0
-        motion.stop()
-        updateIdleTimer()
+        // 燃尽或熄灭后直接回到待点燃界面，没有「已燃尽」的中间状态。
+        reset()
     }
 
     /// 手机翻面朝下：自动暂停燃烧并把屏幕交还给系统自动锁屏；翻回后自动继续。

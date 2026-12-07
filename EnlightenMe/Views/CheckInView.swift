@@ -43,6 +43,15 @@ struct CheckInView: View {
                                 checkInButton(title: "录视频", systemImage: "video.fill") {
                                     openPicker(.video)
                                 }
+                                Button {
+                                    onSkip()
+                                } label: {
+                                    Text("跳过")
+                                        .font(.headline)
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .controlSize(.large)
+                                .buttonStyle(.glass)
                             }
                         }
                         .padding(.horizontal, 48)
@@ -61,15 +70,10 @@ struct CheckInView: View {
                         .buttonStyle(.glassProminent)
                         .tint(.orange)
                         .padding(.bottom, 20)
-                    } else {
-                        Button("跳过") { onSkip() }
-                            .font(.subheadline)
-                            .buttonStyle(.glass)
-                            .padding(.bottom, 30)
                     }
                 }
             }
-            .navigationTitle("打卡留念")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .alert("需要相机/麦克风权限", isPresented: $showPermissionAlert) {
                 Button("去设置") {
@@ -122,6 +126,7 @@ struct CheckInView: View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
                 .font(.headline)
+                .lineLimit(1)
                 .frame(maxWidth: .infinity)
         }
         .controlSize(.large)

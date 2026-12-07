@@ -47,9 +47,57 @@ struct CandlePalette: Identifiable, Hashable {
         self.dripDrop = dripDrop
     }
 
-    // MARK: - 推荐配色
+    // MARK: - 配色
 
-    /// 默认款：香槟米白，接近未染色的天然大豆蜡。
+    /// 胭脂红。蓝通道留到 0.25 做成偏冷的车厘子红，才和火焰橙分开。
+    static let crimson = CandlePalette(
+        id: "crimson",
+        name: "胭脂红",
+        bodyShade: rgb(0.60, 0.17, 0.16),
+        bodyMid: rgb(0.84, 0.29, 0.25),
+        bodyLight: rgb(0.96, 0.52, 0.44),
+        bodyShadeRight: rgb(0.66, 0.21, 0.19),
+        poolTop: rgb(0.99, 0.60, 0.50),
+        poolMid: rgb(0.93, 0.42, 0.34),
+        poolBottom: rgb(0.78, 0.27, 0.23),
+        dripLight: rgb(0.97, 0.55, 0.46),
+        dripShade: rgb(0.75, 0.25, 0.22),
+        dripDrop: rgb(1.00, 0.68, 0.58)
+    )
+
+    /// 琥珀蜜。比火焰金更黄更亮，读成蜂蜡。
+    static let honey = CandlePalette(
+        id: "honey",
+        name: "琥珀蜜",
+        bodyShade: rgb(0.72, 0.50, 0.22),
+        bodyMid: rgb(0.96, 0.76, 0.40),
+        bodyLight: rgb(1.00, 0.89, 0.62),
+        bodyShadeRight: rgb(0.77, 0.55, 0.26),
+        poolTop: rgb(1.00, 0.86, 0.55),
+        poolMid: rgb(0.96, 0.72, 0.36),
+        poolBottom: rgb(0.82, 0.56, 0.26),
+        dripLight: rgb(1.00, 0.88, 0.60),
+        dripShade: rgb(0.83, 0.60, 0.28),
+        dripDrop: rgb(1.00, 0.93, 0.72)
+    )
+
+    /// 桑葚紫。偏洋红而非蓝紫，暖光下变醇而不是变脏。
+    static let plum = CandlePalette(
+        id: "plum",
+        name: "桑葚紫",
+        bodyShade: rgb(0.42, 0.24, 0.45),
+        bodyMid: rgb(0.68, 0.44, 0.70),
+        bodyLight: rgb(0.88, 0.68, 0.88),
+        bodyShadeRight: rgb(0.47, 0.28, 0.50),
+        poolTop: rgb(0.92, 0.74, 0.92),
+        poolMid: rgb(0.76, 0.52, 0.78),
+        poolBottom: rgb(0.56, 0.34, 0.58),
+        dripLight: rgb(0.90, 0.70, 0.90),
+        dripShade: rgb(0.58, 0.36, 0.60),
+        dripDrop: rgb(0.96, 0.80, 0.96)
+    )
+
+    /// 香槟米白。天然蜡的锚点色。
     static let champagne = CandlePalette(
         id: "champagne",
         name: "香槟米白",
@@ -65,123 +113,11 @@ struct CandlePalette: Identifiable, Hashable {
         dripDrop: rgb(0.97, 0.93, 0.83)
     )
 
-    /// 薄荷绿。
-    static let mint = CandlePalette(
-        id: "mint",
-        name: "薄荷绿",
-        bodyShade: rgb(0.56, 0.72, 0.66),
-        bodyMid: rgb(0.80, 0.94, 0.87),
-        bodyLight: rgb(0.92, 0.99, 0.95),
-        bodyShadeRight: rgb(0.60, 0.76, 0.70),
-        poolTop: rgb(0.86, 0.97, 0.92),
-        poolMid: rgb(0.73, 0.88, 0.81),
-        poolBottom: rgb(0.60, 0.78, 0.71),
-        dripLight: rgb(0.90, 0.99, 0.94),
-        dripShade: rgb(0.66, 0.83, 0.76),
-        dripDrop: rgb(0.85, 0.96, 0.91)
-    )
-
-    /// 晨雾蓝。
-    static let mist = CandlePalette(
-        id: "mist",
-        name: "晨雾蓝",
-        bodyShade: rgb(0.55, 0.64, 0.76),
-        bodyMid: rgb(0.79, 0.87, 0.96),
-        bodyLight: rgb(0.90, 0.95, 1.00),
-        bodyShadeRight: rgb(0.59, 0.68, 0.80),
-        poolTop: rgb(0.85, 0.92, 0.99),
-        poolMid: rgb(0.72, 0.81, 0.92),
-        poolBottom: rgb(0.60, 0.70, 0.84),
-        dripLight: rgb(0.90, 0.95, 1.00),
-        dripShade: rgb(0.64, 0.74, 0.88),
-        dripDrop: rgb(0.84, 0.91, 0.98)
-    )
-
-    /// 樱花粉。
-    static let sakura = CandlePalette(
-        id: "sakura",
-        name: "樱花粉",
-        bodyShade: rgb(0.78, 0.62, 0.66),
-        bodyMid: rgb(0.97, 0.83, 0.86),
-        bodyLight: rgb(1.00, 0.92, 0.93),
-        bodyShadeRight: rgb(0.82, 0.67, 0.70),
-        poolTop: rgb(1.00, 0.89, 0.90),
-        poolMid: rgb(0.90, 0.74, 0.77),
-        poolBottom: rgb(0.80, 0.66, 0.69),
-        dripLight: rgb(1.00, 0.92, 0.93),
-        dripShade: rgb(0.84, 0.69, 0.72),
-        dripDrop: rgb(0.99, 0.88, 0.89)
-    )
-
-    /// 香芋紫。
-    static let taro = CandlePalette(
-        id: "taro",
-        name: "香芋紫",
-        bodyShade: rgb(0.66, 0.60, 0.78),
-        bodyMid: rgb(0.87, 0.82, 0.95),
-        bodyLight: rgb(0.95, 0.92, 1.00),
-        bodyShadeRight: rgb(0.70, 0.65, 0.82),
-        poolTop: rgb(0.93, 0.90, 1.00),
-        poolMid: rgb(0.82, 0.77, 0.93),
-        poolBottom: rgb(0.72, 0.67, 0.85),
-        dripLight: rgb(0.95, 0.92, 1.00),
-        dripShade: rgb(0.75, 0.70, 0.87),
-        dripDrop: rgb(0.92, 0.89, 0.99)
-    )
-
-    /// 奶油黄。
-    static let cream = CandlePalette(
-        id: "cream",
-        name: "奶油黄",
-        bodyShade: rgb(0.80, 0.74, 0.53),
-        bodyMid: rgb(0.99, 0.94, 0.74),
-        bodyLight: rgb(1.00, 0.98, 0.86),
-        bodyShadeRight: rgb(0.84, 0.79, 0.58),
-        poolTop: rgb(1.00, 0.96, 0.81),
-        poolMid: rgb(0.91, 0.85, 0.66),
-        poolBottom: rgb(0.82, 0.76, 0.58),
-        dripLight: rgb(1.00, 0.98, 0.86),
-        dripShade: rgb(0.86, 0.80, 0.62),
-        dripDrop: rgb(0.99, 0.95, 0.79)
-    )
-
-    /// 蜜桃橘。
-    static let peach = CandlePalette(
-        id: "peach",
-        name: "蜜桃橘",
-        bodyShade: rgb(0.80, 0.64, 0.52),
-        bodyMid: rgb(0.98, 0.85, 0.73),
-        bodyLight: rgb(1.00, 0.93, 0.85),
-        bodyShadeRight: rgb(0.84, 0.69, 0.57),
-        poolTop: rgb(1.00, 0.90, 0.80),
-        poolMid: rgb(0.90, 0.77, 0.64),
-        poolBottom: rgb(0.82, 0.68, 0.56),
-        dripLight: rgb(1.00, 0.93, 0.85),
-        dripShade: rgb(0.86, 0.72, 0.61),
-        dripDrop: rgb(0.99, 0.89, 0.78)
-    )
-
-    /// 海盐鼠尾草。
-    static let sage = CandlePalette(
-        id: "sage",
-        name: "海盐鼠尾草",
-        bodyShade: rgb(0.60, 0.68, 0.60),
-        bodyMid: rgb(0.83, 0.90, 0.82),
-        bodyLight: rgb(0.93, 0.97, 0.92),
-        bodyShadeRight: rgb(0.64, 0.72, 0.64),
-        poolTop: rgb(0.90, 0.96, 0.89),
-        poolMid: rgb(0.73, 0.83, 0.75),
-        poolBottom: rgb(0.66, 0.75, 0.68),
-        dripLight: rgb(0.93, 0.97, 0.92),
-        dripShade: rgb(0.71, 0.80, 0.73),
-        dripDrop: rgb(0.89, 0.95, 0.88)
-    )
-
-    /// 全部可选配色，按清新程度排列，第一项为默认。
-    static let all: [CandlePalette] = [champagne, mint, mist, sakura, taro, cream, peach, sage]
+    /// 色点横排顺序：红、紫居中，默认的红色左右都有邻居。
+    static let all: [CandlePalette] = [honey, crimson, plum, champagne]
 
     /// 默认配色。
-    static var `default`: CandlePalette { champagne }
+    static var `default`: CandlePalette { crimson }
 
     /// 按 id 取配色；未知 id（历史数据、脏值）回落到默认。
     static func palette(id: String?) -> CandlePalette {
@@ -189,7 +125,7 @@ struct CandlePalette: Identifiable, Hashable {
         return match
     }
 
-    /// 设置页色卡使用的主色。
+    /// 色点与设置页色卡使用的主色。
     var swatch: Color { bodyMid }
 
     private static func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color {

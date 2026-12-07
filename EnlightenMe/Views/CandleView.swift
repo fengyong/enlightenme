@@ -19,10 +19,20 @@ struct CandleView: View {
     var bottomReserve: CGFloat = 0
     /// 顶部为导航栏预留的高度。
     var topReserve: CGFloat = 0
+    /// 点到蜡烛本体（蜡身与烛台）时触发；为 nil 时不响应点击。
+    var onTapBody: (() -> Void)?
+    /// 点到火苗时触发；为 nil 时不响应点击。
+    var onTapFlame: (() -> Void)?
+    /// 火苗正在渐弱熄灭。
+    var isDying: Bool = false
+
+    /// 火苗渐弱熄灭的时长（秒），调用方按它安排熄灭。
+    static let flameFadeDuration: TimeInterval = 1.2
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var extinguishTime: TimeInterval?
+    @State private var dieStart: TimeInterval?
     @State private var fallStart: TimeInterval?
     @State private var fallTarget: Double = 0
     @State private var recoverStart: TimeInterval?
@@ -44,9 +54,40 @@ struct CandleView: View {
                 }
             }
         }
+        .overlay {
+            GeometryReader { geo in
+                let flame = flameHitRect(in: geo.size)
+                let body = bodyHitRect(in: geo.size)
+                ZStack {
+                    if let onTapFlame {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .frame(width: flame.width, height: flame.height)
+                            .position(x: flame.midX, y: flame.midY)
+                            .onTapGesture { onTapFlame() }
+                            .accessibilityElement()
+                            .accessibilityLabel("熄灭蜡烛")
+                            .accessibilityAddTraits(.isButton)
+                    }
+                    if let onTapBody {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .frame(width: body.width, height: body.height)
+                            .position(x: body.midX, y: body.midY)
+                            .onTapGesture { onTapBody() }
+                            .accessibilityElement()
+                            .accessibilityLabel(isPaused ? "继续燃烧" : "暂停燃烧")
+                            .accessibilityAddTraits(.isButton)
+                    }
+                }
+            }
+        }
         .onChange(of: isLit) { _, newValue in
             extinguishTime = newValue ? nil : Date().timeIntervalSinceReferenceDate
             if !newValue { standUp() }
+        }
+        .onChange(of: isDying) { _, newValue in
+            dieStart = newValue ? Date().timeIntervalSinceReferenceDate : nil
         }
         .onChange(of: level) { _, newLevel in
             maybeFall(newLevel)
@@ -111,23 +152,68 @@ struct CandleView: View {
 
     // MARK: - 场景
 
+    private struct SceneLayout {
+        let candleWidth: CGFloat
+        let rx: CGFloat
+        let capRy: CGFloat
+        let cx: CGFloat
+        let baseY: CGFloat
+        let candleHeight: CGFloat
+        let topY: CGFloat
+    }
+
+    private func sceneLayout(in size: CGSize, progress: CGFloat) -> SceneLayout {
+        let available = max(size.height - topReserve - bottomReserve, 1)
+        let candleWidth = min(size.width * 0.21, available / 7.1)
+        let rx = candleWidth / 2
+        // 烛台前缘和投影会伸到 baseY 之下，底座整体上移留出这段深度
+        let baseY = size.height - bottomReserve - candleWidth * 0.62
+        let candleHeight = candleWidth * (4.7 - 2.5 * progress)
+        return SceneLayout(candleWidth: candleWidth, rx: rx, capRy: rx * 0.24, cx: size.width / 2,
+                           baseY: baseY, candleHeight: candleHeight, topY: baseY - candleHeight)
+    }
+
+    /// 蜡烛本体（蜡身与烛台）的可点区域。
+    private func bodyHitRect(in size: CGSize) -> CGRect {
+        let layout = sceneLayout(in: size, progress: min(max(burnProgress, 0), 1))
+        let top = layout.topY - layout.capRy
+        let bottom = layout.baseY + layout.candleWidth * 0.7
+        let width = layout.candleWidth * 2.3
+        return CGRect(x: layout.cx - width / 2, y: top, width: width, height: bottom - top)
+    }
+
+    /// 火苗的可点区域：从烛芯根部往上，覆盖最旺时的焰尖。
+    private func flameHitRect(in size: CGSize) -> CGRect {
+        let layout = sceneLayout(in: size, progress: min(max(burnProgress, 0), 1))
+        let top = layout.topY - layout.candleWidth * 1.9
+        let bottom = layout.topY - layout.capRy
+        let width = layout.candleWidth * 1.8
+        return CGRect(x: layout.cx - width / 2, y: top, width: width, height: bottom - top)
+    }
+
     private func drawScene(in context: inout GraphicsContext, size: CGSize, t rawT: TimeInterval) {
         guard size.width > 0, size.height > 0 else { return }
         let t = isPaused ? 0 : rawT
 
         let progress = min(max(burnProgress, 0), 1)
         let intensity = min(max(level, 0), 1)
-        let brightness = isPaused ? intensity * 0.55 : intensity
+        // 渐弱熄灭：火苗与环境光一起按 fade 收干净，到 0 时交给调用方熄灭
+        let fade: CGFloat
+        if let dieStart {
+            fade = max(0, 1 - CGFloat((rawT - dieStart) / Self.flameFadeDuration))
+        } else {
+            fade = 1
+        }
+        let brightness = (isPaused ? intensity * 0.55 : intensity) * fade
 
-        let available = max(size.height - topReserve - bottomReserve, 1)
-        let candleWidth = min(size.width * 0.21, available / 7.1)
-        let rx = candleWidth / 2
-        let capRy = rx * 0.24
-        let cx = size.width / 2
-        // 烛台前缘和投影会伸到 baseY 之下，底座整体上移留出这段深度
-        let baseY = size.height - bottomReserve - candleWidth * 0.62
-        let candleHeight = candleWidth * (4.7 - 2.5 * progress)
-        let topY = baseY - candleHeight
+        let layout = sceneLayout(in: size, progress: progress)
+        let candleWidth = layout.candleWidth
+        let rx = layout.rx
+        let capRy = layout.capRy
+        let cx = layout.cx
+        let baseY = layout.baseY
+        let candleHeight = layout.candleHeight
+        let topY = layout.topY
 
         // 声音越大 → 抖动越剧烈；flicker 同时驱动火焰、光晕与环境光
         let flicker = CGFloat(1 + (sin(t * 8.7) * 0.42 + sin(t * 15.3 + 1.2) * 0.26
@@ -146,12 +232,12 @@ struct CandleView: View {
         }
 
         let wickHeight = candleWidth * 0.20
-        let flameHeight = candleWidth * (0.95 + 0.55 * brightness) * (0.95 + 0.08 * flicker) + flameStretch
+        let flameHeight = (candleWidth * (0.95 + 0.55 * brightness) * (0.95 + 0.08 * flicker) + flameStretch) * fade
         let flameWidth = candleWidth * (0.40 + 0.26 * brightness)
         let flameBaseY = topY - wickHeight * 0.45
 
         drawBackdrop(in: &context, size: size)
-        if isLit {
+        if isLit, fade > 0.01 {
             drawAmbientLight(in: &context, cx: flameX, baseY: flameBaseY, flameHeight: flameHeight,
                              size: size, brightness: brightness, flicker: flicker)
         }
@@ -182,7 +268,7 @@ struct CandleView: View {
         drawWick(in: &candleContext, cx: cx, baseY: topY + capRy * 0.15, height: wickHeight,
                  lit: isLit, brightness: brightness, flicker: flicker)
 
-        if isLit {
+        if isLit, fade > 0.01 {
             drawGlow(in: &context, cx: flameX, baseY: flameBaseY, flameHeight: flameHeight,
                      flameWidth: flameWidth, candleWidth: candleWidth,
                      brightness: brightness, flicker: flicker)

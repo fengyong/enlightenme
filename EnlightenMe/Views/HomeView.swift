@@ -7,6 +7,8 @@ struct HomeView: View {
     @State private var controlHeight: CGFloat = 190
     @State private var safeAreaTop: CGFloat = 59
     @State private var safeAreaBottom: CGFloat = 34
+    /// 火苗正在渐弱熄灭。
+    @State private var isFlameDying = false
 
     var body: some View {
         GeometryReader { geo in
@@ -18,7 +20,22 @@ struct HomeView: View {
                                isPaused: viewModel.isPaused,
                                palette: viewModel.palette,
                                bottomReserve: controlHeight + safeAreaBottom,
-                               topReserve: safeAreaTop + 40)
+                               topReserve: safeAreaTop + 40,
+                               onTapBody: {
+                                   // 翻面朝下时暂停由姿态接管，点击不覆盖它
+                                   guard viewModel.phase == .burning, !viewModel.isFaceDown else { return }
+                                   viewModel.togglePause()
+                               },
+                               onTapFlame: {
+                                   guard viewModel.phase == .burning, !isFlameDying else { return }
+                                   isFlameDying = true
+                                   Task { @MainActor in
+                                       try? await Task.sleep(for: .seconds(CandleView.flameFadeDuration))
+                                       isFlameDying = false
+                                       viewModel.extinguish()
+                                   }
+                               },
+                               isDying: isFlameDying)
                         .ignoresSafeArea()
 
                     VStack(spacing: 0) {
@@ -31,8 +48,16 @@ struct HomeView: View {
                             }
                     }
                 }
-                .navigationTitle("Enlighten Me")
+                .navigationTitle("")
                 .navigationBarTitleDisplayMode(.inline)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 24)
+                        .onEnded { value in
+                            let dx = value.translation.width
+                            guard abs(dx) >= 40, abs(dx) > abs(value.translation.height) else { return }
+                            switchPalette(forward: dx < 0)
+                        }
+                )
                 .toolbarBackground(.hidden, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -93,6 +118,14 @@ struct HomeView: View {
         .tint(.orange)
     }
 
+    /// 主界面左右滑动换色：左滑下一支、右滑上一支，首尾循环。选择会写入默认值。
+    private func switchPalette(forward: Bool) {
+        let all = CandlePalette.all
+        guard let index = all.firstIndex(where: { $0.id == viewModel.palette.id }) else { return }
+        let next = all[(index + (forward ? 1 : -1) + all.count) % all.count]
+        viewModel.updatePalette(next)
+    }
+
     private var controls: some View {
         VStack(spacing: 12) {
             // 未点燃时也占位，保证点燃瞬间控件高度不变、蜡烛不跳位
@@ -104,22 +137,17 @@ struct HomeView: View {
     }
 
     private var intensityBar: some View {
-        VStack(spacing: 4) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.12))
-                    Capsule()
-                        .fill(LinearGradient(colors: [.yellow, .orange],
-                                             startPoint: .leading, endPoint: .trailing))
-                        .frame(width: geo.size.width * CGFloat(viewModel.level))
-                        .animation(.easeOut(duration: 0.08), value: viewModel.level)
-                }
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.12))
+                Capsule()
+                    .fill(LinearGradient(colors: [.yellow, .orange],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: geo.size.width * CGFloat(viewModel.level))
+                    .animation(.easeOut(duration: 0.08), value: viewModel.level)
             }
-            .frame(height: 6)
-            Text("声音强度")
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.4))
         }
+        .frame(height: 6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("声音强度")
         .accessibilityValue("\(Int(viewModel.level * 100))%")
@@ -131,10 +159,10 @@ struct HomeView: View {
                 .font(.system(.largeTitle, design: .rounded).weight(.light))
                 .monospacedDigit()
                 .contentTransition(.numericText(countsDown: true))
-                .foregroundStyle(viewModel.phase == .burning ? .white : .white.opacity(0.35))
+                .foregroundStyle(.orange)
             Text(statusCaption)
                 .font(.caption)
-                .foregroundStyle(statusCaptionColor)
+                .foregroundStyle(.orange)
         }
     }
 
@@ -142,7 +170,6 @@ struct HomeView: View {
         switch viewModel.phase {
         case .idle: return String(format: "%02d:00", viewModel.burnMinutes)
         case .burning: return viewModel.remainingText
-        case .finished: return "00:00"
         }
     }
 
@@ -151,15 +178,8 @@ struct HomeView: View {
         case .idle: return "轻触点燃，烛光将随声音摇曳"
         case .burning:
             if viewModel.isFaceDown { return "已翻面 · 翻回手机继续" }
-            return viewModel.isPaused ? "已暂停" : "燃烧中"
-        case .finished: return "本次已燃尽"
-        }
-    }
-
-    private var statusCaptionColor: Color {
-        switch viewModel.phase {
-        case .idle, .finished: return .white.opacity(0.55)
-        case .burning: return viewModel.isPaused ? .white.opacity(0.5) : .orange.opacity(0.85)
+            // 燃烧中不显示文案，但保留空行高度，避免暂停/继续时蜡烛跳位
+            return viewModel.isPaused ? "已暂停" : ""
         }
     }
 
@@ -167,36 +187,35 @@ struct HomeView: View {
     private var controlBar: some View {
         GlassEffectContainer(spacing: 12) {
             switch viewModel.phase {
-            case .idle, .finished:
+            case .idle:
                 Button {
-                    if viewModel.phase == .finished { viewModel.reset() }
                     viewModel.ignite()
                 } label: {
-                    Label(viewModel.phase == .finished ? "换一支" : "点燃蜡烛", systemImage: "flame.fill")
+                    Label("点燃蜡烛", systemImage: "flame.fill")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glass)
                 .tint(.orange)
             case .burning:
                 HStack(spacing: 12) {
                     Button {
                         viewModel.togglePause()
                     } label: {
-                        Label(viewModel.isPaused ? "继续" : "暂停",
+                        Label(viewModel.isPaused ? "继续" : "ord暂停",
                               systemImage: viewModel.isPaused ? "play.fill" : "pause.fill")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                     }
                     .controlSize(.large)
-                    .buttonStyle(.glassProminent)
+                    .buttonStyle(.glass)
                     .tint(.orange)
 
                     Button {
                         viewModel.extinguish()
                     } label: {
-                        Label("熄灭", systemImage: "wind")
+                        Label("吾乃贤者", systemImage: "wind")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                     }

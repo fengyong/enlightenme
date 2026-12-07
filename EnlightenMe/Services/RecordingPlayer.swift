@@ -2,8 +2,8 @@ import AVFoundation
 
 /// 回放燃烧过程录音。
 ///
-/// 用 AVAudioEngine + AVAudioPlayerNode 而不是 AVAudioPlayer，是为了支持 0.25x–4x 变速
-/// （AVAudioPlayer 只支持 0.5x–2x），和回放页的倍率档位保持一致。
+/// 用 AVAudioEngine + AVAudioPlayerNode 而不是 AVAudioPlayer，是为了支持更宽的变速范围
+/// （AVAudioPlayer 只支持 0.5x–2x）。超过节点上限的倍率会被引擎钳制，原声会比画面进度慢。
 final class RecordingPlayer {
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()

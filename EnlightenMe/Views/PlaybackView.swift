@@ -7,7 +7,7 @@ struct PlaybackView: View {
     @State private var controlHeight: CGFloat = 300
     @State private var safeAreaTop: CGFloat = 59
     @State private var safeAreaBottom: CGFloat = 34
-    private let speeds: [Double] = [0.5, 1, 2, 4]
+    private let speeds: [Double] = [1, 2, 4, 10]
 
     var body: some View {
         GeometryReader { geo in
@@ -94,8 +94,7 @@ struct PlaybackView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .controlSize(.large)
-                    .buttonStyle(.glassProminent)
-                    .tint(.orange)
+                    .buttonStyle(.glass)
 
                     Button {
                         engine.stop()
@@ -109,30 +108,21 @@ struct PlaybackView: View {
                 }
             }
 
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    Text("倍率")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.5))
+            VStack(spacing: 6) {
+                Text("倍率")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.5))
+                Picker("倍率", selection: Binding(
+                    get: { engine.speed },
+                    set: { engine.speed = $0 }
+                )) {
                     ForEach(speeds, id: \.self) { speed in
-                        let chip = Text("\(speed.formatted())×")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                        if engine.speed == speed {
-                            Button {
-                                engine.speed = speed
-                            } label: { chip }
-                            .buttonStyle(.glassProminent)
-                            .tint(.orange)
-                        } else {
-                            Button {
-                                engine.speed = speed
-                            } label: { chip }
-                            .buttonStyle(.glass)
-                        }
+                        Text("\(speed.formatted())×").tag(speed)
                     }
                 }
+                .pickerStyle(.wheel)
+                .labelsHidden()
+                .frame(height: 150)
             }
 
             if let checkin = session.checkin {
