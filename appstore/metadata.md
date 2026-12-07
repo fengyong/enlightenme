@@ -158,8 +158,8 @@ App 记录 ID `6844104067`，版本 `1.0.0`（ID `6d122232-1814-43ac-8188-9ad698
 
 还没填：
 
-- [ ] 审核备注 + 审核联系人：API 要求必填 `contactPhone`（格式 `+国家码 号码`），邮箱已填 `fengyong@ustc.edu`，电话待用户提供
+- [x] 审核备注 + 审核联系人（邮箱 `fengyong@ustc.edu`，电话已填进 App Store Connect，不写进公开仓库）
 - [ ] App 隐私问卷：ASC 没有公开 API，必须在网页端点「未收集数据」
-- [ ] 上传构建：现有 IPA 是打卡日历功能之前的代码，需要重新归档导出后上传
+- [ ] 上传构建：现有 IPA 是打卡日历功能之前的代码，需重新归档导出；用户要求等本地 `BurnSettingsView.swift` 改动提交后再归档
 - [ ] GitHub Pages 未开启（实测两个页面 URL 都是 404）
 - [ ] TestFlight 真机自测 → 提交审核
