@@ -39,6 +39,13 @@ struct CandleView: View {
     @State private var recoverFrom: Double = 0
     @State private var lastFallTime: TimeInterval = 0
     @State private var recoverTask: Task<Void, Never>?
+    /// 暂停按下那一刻的真实时间；暂停期间场景时钟停在它上面。
+    @State private var pauseBeganAt: TimeInterval?
+    /// 累计暂停时长，场景时钟用它把暂停的那段从时间轴里扣掉。
+    @State private var pausedTotal: TimeInterval = 0
+    /// 熄灭后的余烟还在飘，需要继续逐帧重绘。
+    @State private var isSmoking = false
+    @State private var smokeTask: Task<Void, Never>?
 
     var body: some View {
         Group {
@@ -46,11 +53,15 @@ struct CandleView: View {
                 Canvas { context, size in
                     drawScene(in: &context, size: size, t: 0)
                 }
-            } else {
+            } else if needsTimeline {
                 TimelineView(.animation) { timeline in
                     Canvas { context, size in
                         drawScene(in: &context, size: size, t: timeline.date.timeIntervalSinceReferenceDate)
                     }
+                }
+            } else {
+                Canvas { context, size in
+                    drawScene(in: &context, size: size, t: Date().timeIntervalSinceReferenceDate)
                 }
             }
         }
@@ -83,26 +94,65 @@ struct CandleView: View {
             }
         }
         .onChange(of: isLit) { _, newValue in
-            extinguishTime = newValue ? nil : Date().timeIntervalSinceReferenceDate
-            if !newValue { standUp() }
+            extinguishTime = newValue ? nil : sceneNow()
+            if !newValue {
+                standUp()
+                isSmoking = true
+                smokeTask?.cancel()
+                smokeTask = Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(3.4))
+                    isSmoking = false
+                }
+            } else {
+                isSmoking = false
+                smokeTask?.cancel()
+                smokeTask = nil
+            }
         }
         .onChange(of: isDying) { _, newValue in
-            dieStart = newValue ? Date().timeIntervalSinceReferenceDate : nil
+            dieStart = newValue ? sceneNow() : nil
         }
         .onChange(of: level) { _, newLevel in
             maybeFall(newLevel)
         }
+        .onChange(of: isPaused) { _, paused in
+            if paused {
+                pauseBeganAt = Date().timeIntervalSinceReferenceDate
+            } else if let began = pauseBeganAt {
+                pausedTotal += Date().timeIntervalSinceReferenceDate - began
+                pauseBeganAt = nil
+            }
+        }
         .onDisappear {
             recoverTask?.cancel()
+            smokeTask?.cancel()
         }
         .accessibilityLabel("蜡烛")
+    }
+
+    // MARK: - 时钟
+
+    /// 场景时钟：暂停期间冻结在按下那一刻，恢复后从同一帧继续，不回跳到 0。
+    private func sceneTime(_ raw: TimeInterval) -> TimeInterval {
+        if isPaused, let began = pauseBeganAt { return began - pausedTotal }
+        return raw - pausedTotal
+    }
+
+    private func sceneNow() -> TimeInterval {
+        sceneTime(Date().timeIntervalSinceReferenceDate)
+    }
+
+    /// 只有火焰、渐弱熄灭、余烟或倒下动画在进行时才逐帧重绘；待点燃和暂停都是静态画面。
+    private var needsTimeline: Bool {
+        guard !reduceMotion, !isPaused else { return false }
+        return isLit || isDying || isSmoking || fallStart != nil || recoverStart != nil
     }
 
     // MARK: - 倒下与扶正
 
     private func maybeFall(_ newLevel: CGFloat) {
         guard isLit, !isPaused, !reduceMotion, fallStart == nil, newLevel > 0.72 else { return }
-        let now = Date().timeIntervalSinceReferenceDate
+        let now = sceneNow()
         if let recoverStart, now - recoverStart < 1.6 { return }
         guard now - lastFallTime > 15, Double.random(in: 0..<1) < 0.004 else { return }
         isFallen(now: now)
@@ -122,7 +172,7 @@ struct CandleView: View {
 
     private func standUp() {
         guard let start = fallStart else { return }
-        let now = Date().timeIntervalSinceReferenceDate
+        let now = sceneNow()
         recoverFrom = fallTarget * springStep(now - start)
         recoverStart = now
         fallStart = nil
@@ -193,14 +243,14 @@ struct CandleView: View {
 
     private func drawScene(in context: inout GraphicsContext, size: CGSize, t rawT: TimeInterval) {
         guard size.width > 0, size.height > 0 else { return }
-        let t = isPaused ? 0 : rawT
+        let t = reduceMotion ? 0 : sceneTime(rawT)
 
         let progress = min(max(burnProgress, 0), 1)
         let intensity = min(max(level, 0), 1)
         // 渐弱熄灭：火苗与环境光一起按 fade 收干净，到 0 时交给调用方熄灭
         let fade: CGFloat
         if let dieStart {
-            fade = max(0, 1 - CGFloat((rawT - dieStart) / Self.flameFadeDuration))
+            fade = min(1, max(0, 1 - CGFloat((t - dieStart) / Self.flameFadeDuration)))
         } else {
             fade = 1
         }
@@ -252,7 +302,7 @@ struct CandleView: View {
 
         // 蜡烛与火焰作为一个整体绕底部倒下，烛台和桌面不动
         var candleContext = context
-        let angle = fallAngle(at: rawT)
+        let angle = fallAngle(at: t)
         if angle != 0 {
             candleContext.translateBy(x: cx, y: baseY)
             candleContext.rotate(by: .degrees(angle))
@@ -282,7 +332,7 @@ struct CandleView: View {
                            brightness: brightness)
             }
         } else if let extinguishedAt = extinguishTime {
-            let age = rawT - extinguishedAt
+            let age = t - extinguishedAt
             if age >= 0, age < 3.2 {
                 drawSmoke(in: &context, cx: cx, top: topY - wickHeight, age: age)
             }

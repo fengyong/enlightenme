@@ -37,8 +37,10 @@ final class AudioEngine: ObservableObject {
         }
     }
 
-    func start() {
-        guard !isRunning else { return }
+    /// 启动采集与录音；失败时返回 false，调用方必须停在待点燃状态。
+    @discardableResult
+    func start() -> Bool {
+        guard !isRunning else { return true }
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
@@ -59,9 +61,11 @@ final class AudioEngine: ObservableObject {
             engine.prepare()
             try engine.start()
             isRunning = true
+            return true
         } catch {
-            authorizationMessage = "音频启动失败：\(error.localizedDescription)"
+            authorizationMessage = error.localizedDescription
             stop()
+            return false
         }
     }
 

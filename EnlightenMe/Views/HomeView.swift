@@ -95,15 +95,26 @@ struct HomeView: View {
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                 }
-                .alert("需要麦克风权限", isPresented: $viewModel.showPermissionAlert) {
-                    Button("去设置") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                            UIApplication.shared.open(url)
-                        }
+                .alert(item: $viewModel.activeAlert) { alert in
+                    switch alert {
+                    case .microphonePermission:
+                        Alert(
+                            title: Text("需要麦克风权限"),
+                            message: Text("请在系统设置中允许使用麦克风，以感知环境音量。"),
+                            primaryButton: .default(Text("去设置")) {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            },
+                            secondaryButton: .cancel(Text("取消"))
+                        )
+                    case .audioFailure(let message):
+                        Alert(title: Text("音频启动失败"), message: Text(message),
+                              dismissButton: .default(Text("好")))
+                    case .saveFailure(let message):
+                        Alert(title: Text("保存失败"), message: Text(message),
+                              dismissButton: .default(Text("好")))
                     }
-                    Button("取消", role: .cancel) {}
-                } message: {
-                    Text("请在系统设置中允许使用麦克风，以感知环境音量。")
                 }
                 .sensoryFeedback(.impact(weight: .light), trigger: viewModel.phase)
                 .sensoryFeedback(.selection, trigger: viewModel.isPaused)
@@ -177,7 +188,8 @@ struct HomeView: View {
         switch viewModel.phase {
         case .idle: return "轻触点燃，烛光将随声音摇曳"
         case .burning:
-            if viewModel.isFaceDown { return "已翻面 · 翻回手机继续" }
+            // 只有「姿态暂停且仍朝下」才提示翻回；手动暂停后翻面仍显示已暂停
+            if viewModel.isPausedByMotion && viewModel.isFaceDown { return "已翻面 · 翻回手机继续" }
             // 燃烧中不显示文案，但保留空行高度，避免暂停/继续时蜡烛跳位
             return viewModel.isPaused ? "已暂停" : ""
         }

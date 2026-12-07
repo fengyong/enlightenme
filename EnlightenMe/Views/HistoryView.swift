@@ -42,8 +42,10 @@ struct HistoryView: View {
                     }
                 }
                 .onDelete { offsets in
-                    for index in offsets {
-                        viewModel.deleteSession(id: viewModel.sessions[index].id)
+                    // 先把索引换成 ID：删除过程中数组会缩短，再按原索引读会错删甚至越界
+                    let ids = offsets.map { viewModel.sessions[$0].id }
+                    for id in ids {
+                        viewModel.deleteSession(id: id)
                     }
                 }
             }

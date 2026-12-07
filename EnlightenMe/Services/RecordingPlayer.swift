@@ -2,11 +2,12 @@ import AVFoundation
 
 /// 回放燃烧过程录音。
 ///
-/// 用 AVAudioEngine + AVAudioPlayerNode 而不是 AVAudioPlayer，是为了支持更宽的变速范围
-/// （AVAudioPlayer 只支持 0.5x–2x）。超过节点上限的倍率会被引擎钳制，原声会比画面进度慢。
+/// 变速由 `AVAudioUnitTimePitch` 承担：它的倍率范围是 1/32–32，而 `AVAudioPlayerNode.rate`
+/// 只支持 0.5–2，超出后会被引擎钳制到 2，导致原声比画面进度慢。
 final class RecordingPlayer {
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
+    private let timePitch = AVAudioUnitTimePitch()
     private var file: AVAudioFile?
     private var sampleRate: Double = 44100
 
@@ -17,8 +18,8 @@ final class RecordingPlayer {
     }
 
     var rate: Float {
-        get { node.rate }
-        set { node.rate = newValue }
+        get { timePitch.rate }
+        set { timePitch.rate = newValue }
     }
 
     func load(url: URL) {
@@ -31,11 +32,11 @@ final class RecordingPlayer {
             let audioFile = try AVAudioFile(forReading: url)
             file = audioFile
             sampleRate = audioFile.processingFormat.sampleRate
-            if !engine.attachedNodes.contains(node) {
-                engine.attach(node)
-            }
+            if !engine.attachedNodes.contains(node) { engine.attach(node) }
+            if !engine.attachedNodes.contains(timePitch) { engine.attach(timePitch) }
             engine.disconnectNodeOutput(node)
-            engine.connect(node, to: engine.mainMixerNode, format: audioFile.processingFormat)
+            engine.connect(node, to: timePitch, format: audioFile.processingFormat)
+            engine.connect(timePitch, to: engine.mainMixerNode, format: audioFile.processingFormat)
             engine.prepare()
             try engine.start()
         } catch {

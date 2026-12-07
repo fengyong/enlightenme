@@ -7,35 +7,65 @@ final class SessionStore {
     }()
 
     private(set) var sessions: [CandleSession] = []
+    /// 磁盘上有会话文件但读不出来——历史记录已损坏。
+    private(set) var loadFailed = false
 
     init() {
         load()
     }
 
     func load() {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
         guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([CandleSession].self, from: data) else { return }
+              let decoded = try? JSONDecoder().decode([CandleSession].self, from: data) else {
+            loadFailed = true
+            return
+        }
         sessions = decoded.sorted { $0.createdAt > $1.createdAt }
     }
 
-    func save(_ session: CandleSession) {
+    /// 三个写入方法都返回是否真的落盘；失败时内存状态回滚，保持与磁盘一致。
+    @discardableResult
+    func save(_ session: CandleSession) -> Bool {
+        let previous = sessions
         sessions.insert(session, at: 0)
-        persist()
+        guard persist() else {
+            sessions = previous
+            return false
+        }
+        return true
     }
 
-    func update(_ session: CandleSession) {
-        guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
+    @discardableResult
+    func update(_ session: CandleSession) -> Bool {
+        guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return false }
+        let previous = sessions
         sessions[index] = session
-        persist()
+        guard persist() else {
+            sessions = previous
+            return false
+        }
+        return true
     }
 
-    func delete(id: UUID) {
+    @discardableResult
+    func delete(id: UUID) -> Bool {
+        let previous = sessions
         sessions.removeAll { $0.id == id }
-        persist()
+        guard persist() else {
+            sessions = previous
+            return false
+        }
+        return true
     }
 
-    private func persist() {
-        guard let data = try? JSONEncoder().encode(sessions) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+    private func persist() -> Bool {
+        guard let data = try? JSONEncoder().encode(sessions) else { return false }
+        do {
+            try data.write(to: fileURL, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 }

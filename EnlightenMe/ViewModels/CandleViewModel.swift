@@ -23,7 +23,9 @@ final class CandleViewModel: ObservableObject {
     @Published var isPaused = false
     /// 手机当前是否翻面朝下。
     @Published private(set) var isFaceDown = false
-    @Published var showPermissionAlert = false
+    /// 当前暂停是否由「手机翻面」触发——只有这种暂停才会在翻回时自动继续。
+    @Published private(set) var isPausedByMotion = false
+    @Published var activeAlert: AppAlert?
     @Published var showCheckIn = false
     @Published var checkinSession: CandleSession?
     @Published private(set) var sessions: [CandleSession] = []
@@ -37,8 +39,6 @@ final class CandleViewModel: ObservableObject {
     private var pauseStartDate: Date?
     private var countdown: Timer?
     private var recording = false
-    /// 当前暂停是否由「手机翻面」触发——只有这种暂停才会在翻回时自动继续。
-    private var pausedByMotion = false
 
     private static let durationDefaultsKey = "burnDurationMinutes"
     private static let paletteDefaultsKey = "candlePaletteID"
@@ -50,6 +50,9 @@ final class CandleViewModel: ObservableObject {
         // 未知或损坏的 id 回落到默认配色，避免读到空值。
         palette = CandlePalette.palette(id: UserDefaults.standard.string(forKey: Self.paletteDefaultsKey))
         sessions = store.sessions
+        if store.loadFailed {
+            activeAlert = .saveFailure("历史记录读取失败，可能已损坏。")
+        }
         let recorder = self.recorder
         audio.onBuffer = { buffer in
             recorder.write(buffer)
@@ -102,22 +105,31 @@ final class CandleViewModel: ObservableObject {
         audio.requestPermission { [weak self] granted in
             Task { @MainActor in
                 guard let self = self else { return }
-                if !granted {
-                    self.showPermissionAlert = true
+                guard granted else {
+                    self.activeAlert = .microphonePermission
                     return
                 }
                 self.audio.resetLevelMapping()
-                self.audio.start()
+                // 音频起不来就停在待点燃界面，不留下「没有声音、没有录音、没有打卡」的假燃烧
+                guard self.audio.start() else {
+                    self.activeAlert = .audioFailure(self.audio.authorizationMessage ?? "请重试。")
+                    return
+                }
                 self.recorder.start(format: self.audio.inputFormat, paletteID: self.palette.id)
                 self.recording = true
                 self.burnStartDate = Date()
                 self.pauseStartDate = nil
-                self.pausedByMotion = false
+                self.isPausedByMotion = false
                 self.isPaused = false
                 self.remaining = self.totalDuration
                 self.phase = .burning
                 self.motion.start()
                 self.startCountdown()
+                if self.isFaceDown {
+                    // 点燃时手机已经朝下：立刻按姿态暂停，避免朝下燃烧还允许锁屏
+                    self.isPausedByMotion = true
+                    self.pause()
+                }
                 self.updateIdleTimer()
             }
         }
@@ -128,8 +140,9 @@ final class CandleViewModel: ObservableObject {
     }
 
     func togglePause() {
-        pausedByMotion = false
-        isPaused ? resume() : pause()
+        // 朝下时姿态接管，底栏「继续」不能绕过它
+        guard !isFaceDown else { return }
+        if isPaused { resume() } else { pause() }
     }
 
     private func pause() {
@@ -144,17 +157,22 @@ final class CandleViewModel: ObservableObject {
         updateIdleTimer()
     }
 
-    private func resume() {
-        guard phase == .burning, isPaused else { return }
+    @discardableResult
+    private func resume() -> Bool {
+        guard phase == .burning, isPaused else { return false }
+        guard audio.start() else {
+            activeAlert = .audioFailure(audio.authorizationMessage ?? "请重试。")
+            return false
+        }
         if let pauseStart = pauseStartDate, let burnStart = burnStartDate {
             burnStartDate = burnStart.addingTimeInterval(Date().timeIntervalSince(pauseStart))
         }
         pauseStartDate = nil
         isPaused = false
         recorder.markResume(at: Date().timeIntervalSinceReferenceDate)
-        audio.start()
         startCountdown()
         updateIdleTimer()
+        return true
     }
 
     private func reset() {
@@ -163,7 +181,7 @@ final class CandleViewModel: ObservableObject {
         level = 0
         burnStartDate = nil
         pauseStartDate = nil
-        pausedByMotion = false
+        isPausedByMotion = false
         isPaused = false
         recording = false
         motion.stop()
@@ -187,22 +205,31 @@ final class CandleViewModel: ObservableObject {
     }
 
     func deleteSession(id: UUID) {
-        if let session = sessions.first(where: { $0.id == id }) {
-            if let checkin = session.checkin {
-                MediaStore.delete(checkin)
-            }
-            if let audioFileName = session.audioFileName {
-                AudioStore.delete(audioFileName)
-            }
+        guard let session = sessions.first(where: { $0.id == id }) else { return }
+        // 先让 JSON 落盘，成功后才删媒体，避免留下「记录还在、媒体已删」
+        guard store.delete(id: id) else {
+            activeAlert = .saveFailure("历史记录没能写入本机，这条记录暂时删不掉。")
+            return
         }
-        store.delete(id: id)
         sessions = store.sessions
+        if let checkin = session.checkin {
+            MediaStore.delete(checkin)
+        }
+        if let audioFileName = session.audioFileName {
+            AudioStore.delete(audioFileName)
+        }
     }
 
     func attachCheckin(_ media: CheckInMedia) {
         guard var session = checkinSession else { return }
         session.checkin = media
-        store.update(session)
+        guard store.update(session) else {
+            MediaStore.delete(media)
+            checkinSession = nil
+            showCheckIn = false
+            activeAlert = .saveFailure("打卡留念没能保存，请重新拍一次。")
+            return
+        }
         sessions = store.sessions
         checkinSession = nil
         showCheckIn = false
@@ -235,10 +262,16 @@ final class CandleViewModel: ObservableObject {
         if recording {
             let session = recorder.finish()
             if session.duration > 0.5 {
-                store.save(session)
-                sessions = store.sessions
-                checkinSession = session
-                showCheckIn = true
+                if store.save(session) {
+                    sessions = store.sessions
+                    checkinSession = session
+                    showCheckIn = true
+                } else {
+                    if let name = session.audioFileName {
+                        AudioStore.delete(name)
+                    }
+                    activeAlert = .saveFailure("这次燃烧没能存进历史记录。")
+                }
             }
         }
         // 燃尽或熄灭后直接回到待点燃界面，没有「已燃尽」的中间状态。
@@ -252,16 +285,31 @@ final class CandleViewModel: ObservableObject {
         guard phase == .burning else { return }
         if faceDown {
             guard !isPaused else { return }
-            pausedByMotion = true
+            isPausedByMotion = true
             pause()
-        } else if pausedByMotion {
-            pausedByMotion = false
-            resume()
+        } else if isPausedByMotion {
+            // 恢复失败时保留姿态标记，下次翻面还能再试
+            if resume() { isPausedByMotion = false }
         }
     }
 
     /// 燃烧期间保持屏幕常亮；暂停或手机翻面朝下时交还给系统自动锁屏。
     private func updateIdleTimer() {
         UIApplication.shared.isIdleTimerDisabled = phase == .burning && !isPaused && !isFaceDown
+    }
+}
+
+/// 主界面唯一的一套弹窗，避免同一视图挂多个 alert 互相顶掉。
+enum AppAlert: Identifiable {
+    case microphonePermission
+    case audioFailure(String)
+    case saveFailure(String)
+
+    var id: String {
+        switch self {
+        case .microphonePermission: return "microphonePermission"
+        case .audioFailure(let message): return "audio:" + message
+        case .saveFailure(let message): return "save:" + message
+        }
     }
 }
