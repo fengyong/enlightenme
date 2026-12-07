@@ -13,6 +13,8 @@ struct CandleView: View {
     let isLit: Bool
     let burnProgress: CGFloat
     var isPaused: Bool = false
+    /// 蜡体配色。只影响蜡质本身，火焰与环境光仍按真实烛焰渲染。
+    var palette: CandlePalette = .default
     /// 底部为控件预留的高度：画布可以铺满全屏，蜡烛落在这条线之上。
     var bottomReserve: CGFloat = 0
     /// 顶部为导航栏预留的高度。
@@ -355,13 +357,14 @@ struct CandleView: View {
         let height = baseY - topY
 
         // 横向明暗：左暗 → 偏左高光 → 右侧受光 → 右缘最暗，读成一根圆柱
+        // 六档明暗由调色板的四档按固定比例混出，换色后圆柱体积感不变
         context.fill(body, with: .linearGradient(Gradient(stops: [
-            .init(color: Color(red: 0.56, green: 0.49, blue: 0.39), location: 0.00),
-            .init(color: Color(red: 0.88, green: 0.82, blue: 0.70), location: 0.12),
-            .init(color: Color(red: 1.00, green: 0.98, blue: 0.92), location: 0.34),
-            .init(color: Color(red: 0.97, green: 0.93, blue: 0.84), location: 0.56),
-            .init(color: Color(red: 0.78, green: 0.71, blue: 0.59), location: 0.84),
-            .init(color: Color(red: 0.50, green: 0.43, blue: 0.34), location: 1.00)
+            .init(color: palette.bodyShade.mix(with: .black, by: 0.28), location: 0.00),
+            .init(color: palette.bodyShade.mix(with: palette.bodyMid, by: 0.50), location: 0.12),
+            .init(color: palette.bodyLight, location: 0.34),
+            .init(color: palette.bodyLight.mix(with: palette.bodyShade, by: 0.20), location: 0.56),
+            .init(color: palette.bodyShadeRight, location: 0.84),
+            .init(color: palette.bodyShadeRight.mix(with: .black, by: 0.38), location: 1.00)
         ]), startPoint: CGPoint(x: cx - rx, y: 0), endPoint: CGPoint(x: cx + rx, y: 0)))
 
         // 石蜡半透：靠近火焰的顶部透出暖光
@@ -398,9 +401,9 @@ struct CandleView: View {
                                flicker: CGFloat, t: TimeInterval) {
         let center = CGPoint(x: cx, y: topY)
         fillEllipse(in: &context, center: center, rx: rx, ry: capRy, colors: [
-            Color(red: 1.00, green: 0.98, blue: 0.93),
-            Color(red: 0.95, green: 0.90, blue: 0.80),
-            Color(red: 0.84, green: 0.77, blue: 0.64)
+            palette.bodyLight,
+            palette.bodyLight.mix(with: palette.bodyMid, by: 0.55),
+            palette.bodyShadeRight
         ])
 
         let wellScale = 0.66 + 0.12 * progress
@@ -421,9 +424,9 @@ struct CandleView: View {
         }
         pool.closeSubpath()
         context.fill(pool, with: .linearGradient(Gradient(colors: [
-            Color(red: 0.72, green: 0.62, blue: 0.48),
-            Color(red: 0.90, green: 0.81, blue: 0.65),
-            Color(red: 0.66, green: 0.56, blue: 0.43)
+            palette.poolBottom.mix(with: .black, by: 0.12),
+            palette.poolMid.mix(with: .black, by: 0.05),
+            palette.poolBottom.mix(with: .black, by: 0.20)
         ]), startPoint: CGPoint(x: cx, y: wellCenter.y - wellRy),
            endPoint: CGPoint(x: cx, y: wellCenter.y + wellRy)))
 
@@ -468,7 +471,7 @@ struct CandleView: View {
         var lip = Path()
         lip.move(to: outerLower[0])
         for point in outerLower.dropFirst() { lip.addLine(to: point) }
-        context.stroke(lip, with: .color(Color(red: 0.45, green: 0.38, blue: 0.28).opacity(0.35)),
+        context.stroke(lip, with: .color(palette.bodyShade.mix(with: .black, by: 0.45).opacity(0.35)),
                        lineWidth: 1)
     }
 
@@ -505,13 +508,13 @@ struct CandleView: View {
             shadow.fill(shape, with: .color(Color.black.opacity(0.20)))
 
             context.fill(shape, with: .linearGradient(Gradient(colors: [
-                Color(red: 1.00, green: 0.98, blue: 0.93),
-                Color(red: 0.96, green: 0.92, blue: 0.82),
-                Color(red: 0.82, green: 0.75, blue: 0.62)
+                palette.dripLight,
+                palette.dripLight.mix(with: palette.dripShade, by: 0.35),
+                palette.dripShade
             ]), startPoint: CGPoint(x: x - w / 2, y: 0), endPoint: CGPoint(x: x + w / 2, y: 0)))
 
             let bulb = CGRect(x: x - w * 0.26, y: lipY + len - w * 0.95, width: w * 0.36, height: w * 0.5)
-            context.fill(Path(ellipseIn: bulb), with: .color(Color.white.opacity(0.55)))
+            context.fill(Path(ellipseIn: bulb), with: .color(palette.dripDrop.opacity(0.55)))
         }
     }
 

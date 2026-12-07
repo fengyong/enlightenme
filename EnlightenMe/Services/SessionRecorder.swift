@@ -18,9 +18,10 @@ final class SessionRecorder {
 
     private var sessionID = UUID()
     private var audioFileName: String?
+    private var paletteID: String?
     private let writer = AudioFileWriter()
 
-    func start(format: AVAudioFormat?) {
+    func start(format: AVAudioFormat?, paletteID: String? = nil) {
         lock.lock()
         samples.removeAll(keepingCapacity: true)
         origin = nil
@@ -31,6 +32,7 @@ final class SessionRecorder {
 
         sessionID = UUID()
         audioFileName = nil
+        self.paletteID = paletteID
         guard let format else { return }
         let filename = "\(sessionID.uuidString).m4a"
         writer.start(url: AudioStore.directory.appendingPathComponent(filename), format: format)
@@ -88,7 +90,8 @@ final class SessionRecorder {
                              duration: max(envelopeDuration, audioDuration),
                              sampleRate: sampleRate,
                              levels: levels,
-                             audioFileName: audioDuration > 0 ? audioFileName : nil)
+                             audioFileName: audioDuration > 0 ? audioFileName : nil,
+                             paletteID: paletteID)
     }
 
     /// 把不等间隔的采样重采样到 25Hz 均匀时间轴：桶内取峰值（保留爆音），空桶沿用前值。

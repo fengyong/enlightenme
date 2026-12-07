@@ -15,6 +15,7 @@ struct PlaybackView: View {
                 CandleView(level: CGFloat(engine.level),
                            isLit: engine.isPlaying || engine.progress > 0,
                            burnProgress: CGFloat(engine.progress),
+                           palette: session.palette,
                            bottomReserve: controlHeight + safeAreaBottom,
                            topReserve: safeAreaTop + 40)
                     .ignoresSafeArea()

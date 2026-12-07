@@ -16,6 +16,7 @@ struct HomeView: View {
                                isLit: viewModel.phase == .burning,
                                burnProgress: CGFloat(viewModel.progress),
                                isPaused: viewModel.isPaused,
+                               palette: viewModel.palette,
                                bottomReserve: controlHeight + safeAreaBottom,
                                topReserve: safeAreaTop + 40)
                         .ignoresSafeArea()
@@ -62,8 +63,11 @@ struct HomeView: View {
                     BurnSettingsView(minutes: Binding(
                         get: { viewModel.burnMinutes },
                         set: { viewModel.updateBurnMinutes($0) }
+                    ), palette: Binding(
+                        get: { viewModel.palette },
+                        set: { viewModel.updatePalette($0) }
                     ), isBurning: viewModel.phase == .burning)
-                    .presentationDetents([.medium])
+                    .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                 }
                 .alert("需要麦克风权限", isPresented: $viewModel.showPermissionAlert) {
