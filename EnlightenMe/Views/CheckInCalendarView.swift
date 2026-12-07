@@ -15,6 +15,7 @@ struct CheckInCalendarView: View {
     /// 固定周日为一周起点，跟系统日历的阅读习惯一致。
     private var calendar: Calendar {
         var calendar = Calendar.current
+        calendar.locale = Locale(identifier: "zh_CN")
         calendar.firstWeekday = 1
         return calendar
     }
@@ -173,6 +174,7 @@ struct CheckInCalendarView: View {
         displayedMonth = next > currentMonthStart ? currentMonthStart : next
     }
 
+    /// 星期表头，固定中文（跟 App 的中文界面一致，不跟随系统语言）。
     private var weekdaySymbols: [String] {
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
         let offset = calendar.firstWeekday - 1
