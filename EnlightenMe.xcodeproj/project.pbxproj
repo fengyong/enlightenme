@@ -12,6 +12,7 @@
 		12C59437CCF9DCF8A130E0E4 /* LevelMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 776AC49E52BDE3C2AAB18126 /* LevelMapper.swift */; };
 		15ED8EAD46133DC2D2BF54A4 /* CheckInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FC7A885D8C2F421D1313E94 /* CheckInView.swift */; };
 		32F87F3C94C1AE303E8B5741 /* BurnSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C430545FE041E925968D6663 /* BurnSettingsView.swift */; };
+		3698BEFDACAA75B6FAAF1564 /* CandlePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9624E41C1094953E68C58601 /* CandlePalette.swift */; };
 		3BB3EC1B3F63ED120C5E7D06 /* PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C5B20534AAFF5939305E739 /* PlaybackEngine.swift */; };
 		46021F0C8C44CA8721075D59 /* AudioStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F0FF934BAEF3EFBD84E1F6 /* AudioStore.swift */; };
 		4735DDCAD4445C3493D55040 /* CandleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CEF7EB85A81F53DF53B1191 /* CandleSession.swift */; };
@@ -47,6 +48,7 @@
 		7B9963A317DC811D2F3BC6B5 /* CandleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandleView.swift; sourceTree = "<group>"; };
 		880C4A377FF6B82F0366304B /* EnlightenMeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnlightenMeApp.swift; sourceTree = "<group>"; };
 		8AA5B4B238E4F60026566A3C /* EnlightenMe.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = EnlightenMe.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9624E41C1094953E68C58601 /* CandlePalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandlePalette.swift; sourceTree = "<group>"; };
 		984A98108287BCD51BB664D6 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		A5F0FF934BAEF3EFBD84E1F6 /* AudioStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioStore.swift; sourceTree = "<group>"; };
 		A825776BC3488F281BCABE45 /* CheckInMedia.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInMedia.swift; sourceTree = "<group>"; };
@@ -97,6 +99,7 @@
 		94271257D9DC00668EB1BAEE /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				9624E41C1094953E68C58601 /* CandlePalette.swift */,
 				4CEF7EB85A81F53DF53B1191 /* CandleSession.swift */,
 				A825776BC3488F281BCABE45 /* CheckInMedia.swift */,
 			);
@@ -219,6 +222,7 @@
 				46021F0C8C44CA8721075D59 /* AudioStore.swift in Sources */,
 				32F87F3C94C1AE303E8B5741 /* BurnSettingsView.swift in Sources */,
 				DADF236B06C94C9E41334F20 /* CameraPicker.swift in Sources */,
+				3698BEFDACAA75B6FAAF1564 /* CandlePalette.swift in Sources */,
 				4735DDCAD4445C3493D55040 /* CandleSession.swift in Sources */,
 				EBB5E631C172A5C381DDEC8A /* CandleView.swift in Sources */,
 				F98F7BF64B2E37C06F0F9995 /* CandleViewModel.swift in Sources */,

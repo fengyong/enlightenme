@@ -13,7 +13,8 @@ struct PlaybackView: View {
             VStack(spacing: 20) {
                 CandleView(level: CGFloat(engine.level),
                            isLit: engine.isPlaying || engine.progress > 0,
-                           burnProgress: CGFloat(engine.progress))
+                           burnProgress: CGFloat(engine.progress),
+                           palette: session.palette)
                     .frame(height: 320)
                     .padding(.horizontal, 50)
 

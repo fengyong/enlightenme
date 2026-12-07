@@ -9,9 +9,12 @@ struct CandleSession: Codable, Identifiable, Equatable {
     var checkin: CheckInMedia?
     /// 燃烧过程录音的本地文件名（Documents/Recordings/<name>），旧记录为 nil。
     let audioFileName: String?
+    /// 燃烧时使用的蜡体配色 id，旧记录为 nil（回放时回落到默认色）。
+    var paletteID: String?
 
     init(id: UUID = UUID(), createdAt: Date = Date(), duration: TimeInterval, sampleRate: Double,
-         levels: [UInt8], checkin: CheckInMedia? = nil, audioFileName: String? = nil) {
+         levels: [UInt8], checkin: CheckInMedia? = nil, audioFileName: String? = nil,
+         paletteID: String? = nil) {
         self.id = id
         self.createdAt = createdAt
         self.duration = duration
@@ -19,9 +22,13 @@ struct CandleSession: Codable, Identifiable, Equatable {
         self.levels = levels
         self.checkin = checkin
         self.audioFileName = audioFileName
+        self.paletteID = paletteID
     }
 
     var hasAudio: Bool { audioFileName != nil }
+
+    /// 该次燃烧使用的配色；旧记录没有配色信息时用默认色。
+    var palette: CandlePalette { CandlePalette.palette(id: paletteID) }
 
     var formattedDate: String {
         let formatter = DateFormatter()

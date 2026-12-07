@@ -38,7 +38,8 @@ struct HomeView: View {
                     CandleView(level: CGFloat(viewModel.level),
                                isLit: viewModel.phase == .burning,
                                burnProgress: CGFloat(viewModel.progress),
-                               isPaused: viewModel.isPaused)
+                               isPaused: viewModel.isPaused,
+                               palette: viewModel.palette)
                         .frame(height: 380)
                         .padding(.horizontal, 40)
 
@@ -64,6 +65,9 @@ struct HomeView: View {
                 BurnSettingsView(minutes: Binding(
                     get: { viewModel.burnMinutes },
                     set: { viewModel.updateBurnMinutes($0) }
+                ), palette: Binding(
+                    get: { viewModel.palette },
+                    set: { viewModel.updatePalette($0) }
                 ), isBurning: viewModel.phase == .burning)
             }
             .alert("需要麦克风权限", isPresented: $viewModel.showPermissionAlert) {

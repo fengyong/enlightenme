@@ -11,6 +11,8 @@ struct CandleView: View {
     let isLit: Bool
     let burnProgress: CGFloat
     var isPaused: Bool = false
+    /// 蜡体配色。只影响蜡质本身，火焰与环境光仍按真实烛焰渲染。
+    var palette: CandlePalette = .default
 
     @State private var extinguishTime: TimeInterval?
     @State private var fallAngle: Double = 0
@@ -171,10 +173,10 @@ struct CandleView: View {
                                 top: CGFloat, bottom: CGFloat, brightness: CGFloat) {
         let rect = CGRect(x: cx - width / 2, y: top, width: width, height: bottom - top)
         let wax = Gradient(colors: [
-            Color(red: 0.78, green: 0.72, blue: 0.60),
-            Color(red: 0.99, green: 0.96, blue: 0.88),
-            Color(red: 1.00, green: 0.98, blue: 0.93),
-            Color(red: 0.82, green: 0.75, blue: 0.62)
+            palette.bodyShade,
+            palette.bodyMid,
+            palette.bodyLight,
+            palette.bodyShadeRight
         ])
         context.fill(Path(roundedRect: rect, cornerRadius: width * 0.10), with: .linearGradient(
             wax, startPoint: CGPoint(x: rect.minX, y: 0), endPoint: CGPoint(x: rect.maxX, y: 0)))
@@ -226,9 +228,9 @@ struct CandleView: View {
 
         context.fill(path, with: .linearGradient(
             Gradient(colors: [
-                Color(red: 1.00, green: 0.94, blue: 0.83),
-                Color(red: 0.93, green: 0.84, blue: 0.68),
-                Color(red: 0.80, green: 0.70, blue: 0.55)
+                palette.poolTop,
+                palette.poolMid,
+                palette.poolBottom
             ]),
             startPoint: CGPoint(x: cx, y: top - radius * 0.30),
             endPoint: CGPoint(x: cx, y: top + radius * 0.30)))
@@ -258,13 +260,13 @@ struct CandleView: View {
             let w = width * (0.055 + abs(drip.offset) * 0.05)
             let rect = CGRect(x: x - w / 2, y: top + width * 0.06, width: w, height: len)
             let wax = Gradient(colors: [
-                Color(red: 1.00, green: 0.97, blue: 0.89),
-                Color(red: 0.88, green: 0.81, blue: 0.67)
+                palette.dripLight,
+                palette.dripShade
             ])
             context.fill(Path(roundedRect: rect, cornerRadius: w / 2), with: .linearGradient(
                 wax, startPoint: CGPoint(x: rect.minX, y: 0), endPoint: CGPoint(x: rect.maxX, y: 0)))
             let dropRect = CGRect(x: x - w * 0.62, y: rect.maxY - w * 0.5, width: w * 1.24, height: w * 1.24)
-            context.fill(Path(ellipseIn: dropRect), with: .color(Color(red: 0.97, green: 0.93, blue: 0.83)))
+            context.fill(Path(ellipseIn: dropRect), with: .color(palette.dripDrop))
         }
     }
 

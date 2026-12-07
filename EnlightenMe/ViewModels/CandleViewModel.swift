@@ -12,6 +12,9 @@ final class CandleViewModel: ObservableObject {
     /// 燃烧时长（分钟），默认 30，持久化在 UserDefaults。
     @Published private(set) var burnMinutes: Int
 
+    /// 蜡体配色，持久化在 UserDefaults。
+    @Published private(set) var palette: CandlePalette = .default
+
     var totalDuration: TimeInterval { TimeInterval(burnMinutes) * 60 }
 
     @Published var phase: Phase = .idle
@@ -32,11 +35,14 @@ final class CandleViewModel: ObservableObject {
     private var recording = false
 
     private static let durationDefaultsKey = "burnDurationMinutes"
+    private static let paletteDefaultsKey = "candlePaletteID"
 
     init() {
         let saved = UserDefaults.standard.integer(forKey: Self.durationDefaultsKey)
         burnMinutes = saved > 0 ? saved : 30
         remaining = TimeInterval(burnMinutes) * 60
+        // 未知或损坏的 id 回落到默认配色，避免读到空值。
+        palette = CandlePalette.palette(id: UserDefaults.standard.string(forKey: Self.paletteDefaultsKey))
         sessions = store.sessions
         let recorder = self.recorder
         audio.onBuffer = { buffer in
@@ -71,7 +77,7 @@ final class CandleViewModel: ObservableObject {
                 }
                 self.audio.resetLevelMapping()
                 self.audio.start()
-                self.recorder.start(format: self.audio.inputFormat)
+                self.recorder.start(format: self.audio.inputFormat, paletteID: self.palette.id)
                 self.recording = true
                 self.burnStartDate = Date()
                 self.pauseStartDate = nil
@@ -131,6 +137,13 @@ final class CandleViewModel: ObservableObject {
         burnMinutes = clamped
         UserDefaults.standard.set(clamped, forKey: Self.durationDefaultsKey)
         if phase == .idle { remaining = totalDuration }
+    }
+
+    /// 修改蜡体配色，写入本地默认值。燃烧中也可切换，只影响外观。
+    func updatePalette(_ palette: CandlePalette) {
+        guard palette.id != self.palette.id else { return }
+        self.palette = palette
+        UserDefaults.standard.set(palette.id, forKey: Self.paletteDefaultsKey)
     }
 
     func deleteSession(id: UUID) {
