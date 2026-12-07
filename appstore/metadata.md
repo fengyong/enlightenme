@@ -160,6 +160,7 @@ App 记录 ID `6844104067`，版本 `1.0.0`（ID `6d122232-1814-43ac-8188-9ad698
 
 - [x] 审核备注 + 审核联系人（邮箱 `fengyong@ustc.edu`，电话已填进 App Store Connect，不写进公开仓库）
 - [ ] App 隐私问卷：ASC 没有公开 API，必须在网页端点「未收集数据」
-- [ ] 上传构建：现有 IPA 是打卡日历功能之前的代码，需重新归档导出；用户要求等本地 `BurnSettingsView.swift` 改动提交后再归档
+- [x] 上传构建：`1.0.0 (1)`（构建 ID `8443061b-fa67-48d8-8eb9-9fd226d8eb69`，对应提交 `cd4d5e6`），`processingState: VALID`，已声明「不使用加密」，已挂到版本 1.0.0 与内部测试组「内部测试」
 - [x] GitHub Pages 已开启（`main` 分支、`/ (root)`），隐私政策与支持页两个 URL 实测均返回 200
-- [ ] TestFlight 真机自测 → 提交审核
+- [x] TestFlight 真机自测：用户在 iPhone 15 Pro 测通（点燃 / 燃烧中改时长 / 打卡 / 回放 / 倍率 / 翻面暂停）
+- [ ] 提交审核：等 App 隐私问卷点完「未收集数据」后由 API 提交
