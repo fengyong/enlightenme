@@ -15,6 +15,7 @@
 		3BB3EC1B3F63ED120C5E7D06 /* PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C5B20534AAFF5939305E739 /* PlaybackEngine.swift */; };
 		46021F0C8C44CA8721075D59 /* AudioStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F0FF934BAEF3EFBD84E1F6 /* AudioStore.swift */; };
 		4735DDCAD4445C3493D55040 /* CandleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CEF7EB85A81F53DF53B1191 /* CandleSession.swift */; };
+		6638FD997FA3474306D64137 /* MotionObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE8F144D4EAAD87ED2D69AD7 /* MotionObserver.swift */; };
 		74C89AF1182AB23FB065F3CC /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA93CE38484287D12350A22A /* SessionStore.swift */; };
 		759B8F2DEF67DAA930A44D08 /* AudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72799EBA9A48309D1CFDAAD6 /* AudioEngine.swift */; };
 		8BE94DD15FCAD4F43DE915CB /* RecordingPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D29AFC81136174FD475AC9D2 /* RecordingPlayer.swift */; };
@@ -55,6 +56,7 @@
 		C430545FE041E925968D6663 /* BurnSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BurnSettingsView.swift; sourceTree = "<group>"; };
 		D29AFC81136174FD475AC9D2 /* RecordingPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingPlayer.swift; sourceTree = "<group>"; };
 		DA2F5F8DC43FE9ADD4AD0B57 /* PlaybackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackView.swift; sourceTree = "<group>"; };
+		EE8F144D4EAAD87ED2D69AD7 /* MotionObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionObserver.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -127,6 +129,7 @@
 				A5F0FF934BAEF3EFBD84E1F6 /* AudioStore.swift */,
 				776AC49E52BDE3C2AAB18126 /* LevelMapper.swift */,
 				3925D58C02A1A178CE142236 /* MediaStore.swift */,
+				EE8F144D4EAAD87ED2D69AD7 /* MotionObserver.swift */,
 				1C5B20534AAFF5939305E739 /* PlaybackEngine.swift */,
 				D29AFC81136174FD475AC9D2 /* RecordingPlayer.swift */,
 				4BB4133927D0E6D700955CA0 /* SessionRecorder.swift */,
@@ -230,6 +233,7 @@
 				B4A6DD1288263EFED864BFFE /* HomeView.swift in Sources */,
 				12C59437CCF9DCF8A130E0E4 /* LevelMapper.swift in Sources */,
 				F5AD382CABCADF032316F2A4 /* MediaStore.swift in Sources */,
+				6638FD997FA3474306D64137 /* MotionObserver.swift in Sources */,
 				3BB3EC1B3F63ED120C5E7D06 /* PlaybackEngine.swift in Sources */,
 				FCE9454DCD50B57F28918F16 /* PlaybackView.swift in Sources */,
 				8BE94DD15FCAD4F43DE915CB /* RecordingPlayer.swift in Sources */,
@@ -286,7 +290,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -348,7 +352,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -372,6 +376,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "结束时使用相机拍照或录视频打卡留念。";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "需要麦克风权限感知环境音量，并录制燃烧过程的声音。";
+				INFOPLIST_KEY_NSMotionUsageDescription = "用于判断手机是否翻面朝下：翻面时自动暂停燃烧并允许熄屏，翻回后自动继续。";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "保存打卡照片或视频到相册。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -402,6 +407,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "结束时使用相机拍照或录视频打卡留念。";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "需要麦克风权限感知环境音量，并录制燃烧过程的声音。";
+				INFOPLIST_KEY_NSMotionUsageDescription = "用于判断手机是否翻面朝下：翻面时自动暂停燃烧并允许熄屏，翻回后自动继续。";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "保存打卡照片或视频到相册。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

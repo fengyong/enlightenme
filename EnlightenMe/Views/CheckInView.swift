@@ -35,12 +35,14 @@ struct CheckInView: View {
                                 .foregroundStyle(.white.opacity(0.5))
                         }
 
-                        VStack(spacing: 14) {
-                            checkInButton(title: "拍照", systemImage: "camera.fill") {
-                                openPicker(.photo)
-                            }
-                            checkInButton(title: "录视频", systemImage: "video.fill") {
-                                openPicker(.video)
+                        GlassEffectContainer(spacing: 12) {
+                            VStack(spacing: 12) {
+                                checkInButton(title: "拍照", systemImage: "camera.fill") {
+                                    openPicker(.photo)
+                                }
+                                checkInButton(title: "录视频", systemImage: "video.fill") {
+                                    openPicker(.video)
+                                }
                             }
                         }
                         .padding(.horizontal, 48)
@@ -55,22 +57,20 @@ struct CheckInView: View {
                             }
                         }
                         .font(.headline)
-                        .foregroundStyle(.white)
-                        .frame(width: 220, height: 50)
-                        .background(Color.orange.gradient)
-                        .clipShape(Capsule())
+                        .controlSize(.large)
+                        .buttonStyle(.glassProminent)
+                        .tint(.orange)
                         .padding(.bottom, 20)
                     } else {
                         Button("跳过") { onSkip() }
                             .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.5))
+                            .buttonStyle(.glass)
                             .padding(.bottom, 30)
                     }
                 }
             }
             .navigationTitle("打卡留念")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarColorScheme(.dark, for: .navigationBar)
             .alert("需要相机/麦克风权限", isPresented: $showPermissionAlert) {
                 Button("去设置") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -113,24 +113,19 @@ struct CheckInView: View {
                 previewMedia = nil
             }
             .font(.subheadline)
-            .foregroundStyle(.orange)
+            .buttonStyle(.glass)
         }
         .padding(.horizontal, 30)
     }
 
     private func checkInButton(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: systemImage)
-                Text(title)
-                    .font(.headline)
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(Color.white.opacity(0.10))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.12), lineWidth: 1))
+            Label(title, systemImage: systemImage)
+                .font(.headline)
+                .frame(maxWidth: .infinity)
         }
+        .controlSize(.large)
+        .buttonStyle(.glass)
     }
 
     private func openPicker(_ type: CameraPicker.MediaType) {

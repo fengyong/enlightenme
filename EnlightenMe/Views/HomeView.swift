@@ -3,161 +3,201 @@ import SwiftUI
 struct HomeView: View {
     @StateObject private var viewModel = CandleViewModel()
     @State private var showSettings = false
+    /// 底部控件实测高度与安全区，蜡烛据此落在控件之上。
+    @State private var controlHeight: CGFloat = 190
+    @State private var safeAreaTop: CGFloat = 59
+    @State private var safeAreaBottom: CGFloat = 34
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                Color.black.ignoresSafeArea()
+        GeometryReader { geo in
+            NavigationStack {
+                ZStack {
+                    CandleView(level: CGFloat(viewModel.level),
+                               isLit: viewModel.phase == .burning,
+                               burnProgress: CGFloat(viewModel.progress),
+                               isPaused: viewModel.isPaused,
+                               bottomReserve: controlHeight + safeAreaBottom,
+                               topReserve: safeAreaTop + 40)
+                        .ignoresSafeArea()
 
-                VStack(spacing: 24) {
-                    HStack {
-                        Text("Enlighten Me")
-                            .font(.title2.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.85))
-                        Spacer()
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+                        controls
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 8)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                                controlHeight = $0
+                            }
+                    }
+                }
+                .navigationTitle("Enlighten Me")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button {
                             showSettings = true
                         } label: {
                             Image(systemName: "gearshape")
-                                .font(.title2)
-                                .foregroundStyle(.white.opacity(0.7))
                         }
+                        .accessibilityLabel("设置")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
                         NavigationLink {
                             HistoryView(viewModel: viewModel)
                         } label: {
                             Image(systemName: "clock.arrow.circlepath")
-                                .font(.title2)
-                                .foregroundStyle(.white.opacity(0.7))
+                        }
+                        .accessibilityLabel("回放记录")
+                    }
+                }
+                .sheet(isPresented: $viewModel.showCheckIn) {
+                    CheckInView { media in
+                        viewModel.attachCheckin(media)
+                    } onSkip: {
+                        viewModel.skipCheckin()
+                    }
+                }
+                .sheet(isPresented: $showSettings) {
+                    BurnSettingsView(minutes: Binding(
+                        get: { viewModel.burnMinutes },
+                        set: { viewModel.updateBurnMinutes($0) }
+                    ), isBurning: viewModel.phase == .burning)
+                    .presentationDetents([.medium])
+                    .presentationDragIndicator(.visible)
+                }
+                .alert("需要麦克风权限", isPresented: $viewModel.showPermissionAlert) {
+                    Button("去设置") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
                         }
                     }
-                    .padding(.horizontal, 28)
-                    .padding(.top, 12)
-
-                    Spacer()
-
-                    CandleView(level: CGFloat(viewModel.level),
-                               isLit: viewModel.phase == .burning,
-                               burnProgress: CGFloat(viewModel.progress),
-                               isPaused: viewModel.isPaused)
-                        .frame(height: 380)
-                        .padding(.horizontal, 40)
-
-                    intensityBar
-                        .padding(.horizontal, 60)
-
-                    statusArea
-
-                    Spacer()
-
-                    controlButton
-                        .padding(.bottom, 48)
+                    Button("取消", role: .cancel) {}
+                } message: {
+                    Text("请在系统设置中允许使用麦克风，以感知环境音量。")
                 }
+                .sensoryFeedback(.impact(weight: .light), trigger: viewModel.phase)
+                .sensoryFeedback(.selection, trigger: viewModel.isPaused)
             }
-            .sheet(isPresented: $viewModel.showCheckIn) {
-                CheckInView { media in
-                    viewModel.attachCheckin(media)
-                } onSkip: {
-                    viewModel.skipCheckin()
-                }
+            .onChange(of: geo.safeAreaInsets.top, initial: true) { _, newValue in
+                safeAreaTop = newValue
             }
-            .sheet(isPresented: $showSettings) {
-                BurnSettingsView(minutes: Binding(
-                    get: { viewModel.burnMinutes },
-                    set: { viewModel.updateBurnMinutes($0) }
-                ), isBurning: viewModel.phase == .burning)
+            .onChange(of: geo.safeAreaInsets.bottom, initial: true) { _, newValue in
+                safeAreaBottom = newValue
             }
-            .alert("需要麦克风权限", isPresented: $viewModel.showPermissionAlert) {
-                Button("去设置") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(url)
-                    }
-                }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("请在系统设置中允许使用麦克风，以感知环境音量。")
-            }
+        }
+        .tint(.orange)
+    }
+
+    private var controls: some View {
+        VStack(spacing: 12) {
+            // 未点燃时也占位，保证点燃瞬间控件高度不变、蜡烛不跳位
+            intensityBar
+                .opacity(viewModel.phase == .burning ? 1 : 0)
+            statusArea
+            controlBar
         }
     }
 
     private var intensityBar: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.12))
                     Capsule()
-                        .fill(LinearGradient(colors: [.yellow, .orange], startPoint: .leading, endPoint: .trailing))
+                        .fill(LinearGradient(colors: [.yellow, .orange],
+                                             startPoint: .leading, endPoint: .trailing))
                         .frame(width: geo.size.width * CGFloat(viewModel.level))
                         .animation(.easeOut(duration: 0.08), value: viewModel.level)
                 }
             }
             .frame(height: 6)
             Text("声音强度")
-                .font(.caption)
+                .font(.caption2)
                 .foregroundStyle(.white.opacity(0.4))
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("声音强度")
+        .accessibilityValue("\(Int(viewModel.level * 100))%")
     }
 
-    @ViewBuilder
     private var statusArea: some View {
+        VStack(spacing: 4) {
+            Text(statusTimer)
+                .font(.system(.largeTitle, design: .rounded).weight(.light))
+                .monospacedDigit()
+                .contentTransition(.numericText(countsDown: true))
+                .foregroundStyle(viewModel.phase == .burning ? .white : .white.opacity(0.35))
+            Text(statusCaption)
+                .font(.caption)
+                .foregroundStyle(statusCaptionColor)
+        }
+    }
+
+    private var statusTimer: String {
         switch viewModel.phase {
-        case .idle:
-            Text("轻触点燃，烛光将随声音摇曳 \(viewModel.burnMinutes) 分钟")
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.5))
+        case .idle: return String(format: "%02d:00", viewModel.burnMinutes)
+        case .burning: return viewModel.remainingText
+        case .finished: return "00:00"
+        }
+    }
+
+    private var statusCaption: String {
+        switch viewModel.phase {
+        case .idle: return "轻触点燃，烛光将随声音摇曳"
         case .burning:
-            VStack(spacing: 6) {
-                Text(viewModel.remainingText)
-                    .font(.system(size: 34, weight: .light, design: .monospaced))
-                    .foregroundStyle(.white)
-                Text(viewModel.isPaused ? "已暂停" : "燃烧中")
-                    .font(.caption)
-                    .foregroundStyle(viewModel.isPaused ? .white.opacity(0.5) : .orange.opacity(0.8))
-            }
-        case .finished:
-            Text("本次已燃尽")
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.5))
+            if viewModel.isFaceDown { return "已翻面 · 翻回手机继续" }
+            return viewModel.isPaused ? "已暂停" : "燃烧中"
+        case .finished: return "本次已燃尽"
+        }
+    }
+
+    private var statusCaptionColor: Color {
+        switch viewModel.phase {
+        case .idle, .finished: return .white.opacity(0.55)
+        case .burning: return viewModel.isPaused ? .white.opacity(0.5) : .orange.opacity(0.85)
         }
     }
 
     @ViewBuilder
-    private var controlButton: some View {
-        switch viewModel.phase {
-        case .idle, .finished:
-            Button {
-                if viewModel.phase == .finished { viewModel.reset() }
-                viewModel.ignite()
-            } label: {
-                Label(viewModel.phase == .finished ? "换一支" : "点燃蜡烛",
-                      systemImage: "flame.fill")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(width: 200, height: 52)
-                    .background(Color.orange.gradient)
-                    .clipShape(Capsule())
-            }
-        case .burning:
-            HStack(spacing: 14) {
+    private var controlBar: some View {
+        GlassEffectContainer(spacing: 12) {
+            switch viewModel.phase {
+            case .idle, .finished:
                 Button {
-                    viewModel.togglePause()
+                    if viewModel.phase == .finished { viewModel.reset() }
+                    viewModel.ignite()
                 } label: {
-                    Label(viewModel.isPaused ? "继续" : "暂停",
-                          systemImage: viewModel.isPaused ? "play.fill" : "pause.fill")
+                    Label(viewModel.phase == .finished ? "换一支" : "点燃蜡烛", systemImage: "flame.fill")
                         .font(.headline)
-                        .foregroundStyle(.white)
-                        .frame(width: 130, height: 52)
-                        .background(Color.orange.gradient)
-                        .clipShape(Capsule())
+                        .frame(maxWidth: .infinity)
                 }
-                Button {
-                    viewModel.extinguish()
-                } label: {
-                    Label("熄灭", systemImage: "wind")
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .frame(width: 130, height: 52)
-                        .background(Color.white.opacity(0.12))
-                        .clipShape(Capsule())
+                .controlSize(.large)
+                .buttonStyle(.glassProminent)
+                .tint(.orange)
+            case .burning:
+                HStack(spacing: 12) {
+                    Button {
+                        viewModel.togglePause()
+                    } label: {
+                        Label(viewModel.isPaused ? "继续" : "暂停",
+                              systemImage: viewModel.isPaused ? "play.fill" : "pause.fill")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.large)
+                    .buttonStyle(.glassProminent)
+                    .tint(.orange)
+
+                    Button {
+                        viewModel.extinguish()
+                    } label: {
+                        Label("熄灭", systemImage: "wind")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.large)
+                    .buttonStyle(.glass)
                 }
             }
         }

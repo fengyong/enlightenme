@@ -2,6 +2,8 @@ import SwiftUI
 
 /// 虚拟蜡烛渲染器。
 ///
+/// 场景自后向前：墙面暗色渐变 → 环境光 → 桌面与暖光斑 → 烛台 → 蜡烛本体（圆柱 + 火山口蜡池 + 滴蜡 + 烛芯）
+/// → 火焰 → 光晕 → 烛台前缘。
 /// 火焰按真实烛焰的三层结构绘制：焰心（缺氧、偏蓝、几乎不发光）、内焰（含碳粒、最亮、金黄）、
 /// 外焰（充分燃烧、几乎不可见）。轮廓由「底部锚定的锥形收窄 + 值噪声湍流」驱动，
 /// 颜色走黑体色温阶梯（暗红 → 橙 → 黄 → 近白），不使用 HSL 色相旋转。
@@ -11,22 +13,35 @@ struct CandleView: View {
     let isLit: Bool
     let burnProgress: CGFloat
     var isPaused: Bool = false
+    /// 底部为控件预留的高度：画布可以铺满全屏，蜡烛落在这条线之上。
+    var bottomReserve: CGFloat = 0
+    /// 顶部为导航栏预留的高度。
+    var topReserve: CGFloat = 0
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var extinguishTime: TimeInterval?
-    @State private var fallAngle: Double = 0
-    @State private var isFallen = false
+    @State private var fallStart: TimeInterval?
+    @State private var fallTarget: Double = 0
+    @State private var recoverStart: TimeInterval?
+    @State private var recoverFrom: Double = 0
     @State private var lastFallTime: TimeInterval = 0
     @State private var recoverTask: Task<Void, Never>?
 
     var body: some View {
-        TimelineView(.animation) { timeline in
-            Canvas { context, size in
-                let t = timeline.date.timeIntervalSinceReferenceDate
-                drawScene(in: &context, size: size, t: t)
+        Group {
+            if reduceMotion {
+                Canvas { context, size in
+                    drawScene(in: &context, size: size, t: 0)
+                }
+            } else {
+                TimelineView(.animation) { timeline in
+                    Canvas { context, size in
+                        drawScene(in: &context, size: size, t: timeline.date.timeIntervalSinceReferenceDate)
+                    }
+                }
             }
         }
-        .rotationEffect(.degrees(fallAngle), anchor: UnitPoint(x: 0.5, y: 0.95))
-        .animation(.interpolatingSpring(stiffness: 120, damping: 12), value: fallAngle)
         .onChange(of: isLit) { _, newValue in
             extinguishTime = newValue ? nil : Date().timeIntervalSinceReferenceDate
             if !newValue { standUp() }
@@ -40,13 +55,21 @@ struct CandleView: View {
         .accessibilityLabel("蜡烛")
     }
 
+    // MARK: - 倒下与扶正
+
     private func maybeFall(_ newLevel: CGFloat) {
-        guard isLit, !isPaused, !isFallen, newLevel > 0.72 else { return }
+        guard isLit, !isPaused, !reduceMotion, fallStart == nil, newLevel > 0.72 else { return }
         let now = Date().timeIntervalSinceReferenceDate
+        if let recoverStart, now - recoverStart < 1.6 { return }
         guard now - lastFallTime > 15, Double.random(in: 0..<1) < 0.004 else { return }
-        isFallen = true
+        isFallen(now: now)
+    }
+
+    private func isFallen(now: TimeInterval) {
         lastFallTime = now
-        fallAngle = Bool.random() ? 78 : -78
+        recoverStart = nil
+        fallTarget = Bool.random() ? 76 : -76
+        fallStart = now
         recoverTask?.cancel()
         recoverTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 5_000_000_000)
@@ -55,86 +78,150 @@ struct CandleView: View {
     }
 
     private func standUp() {
-        isFallen = false
-        fallAngle = 0
+        guard let start = fallStart else { return }
+        let now = Date().timeIntervalSinceReferenceDate
+        recoverFrom = fallTarget * springStep(now - start)
+        recoverStart = now
+        fallStart = nil
         recoverTask?.cancel()
         recoverTask = nil
     }
 
+    /// 倒下角度由时间解析算出（欠阻尼弹簧阶跃响应），不依赖 SwiftUI 动画。
+    private func fallAngle(at t: TimeInterval) -> Double {
+        if let fallStart {
+            let elapsed = t - fallStart
+            if elapsed >= 0 { return fallTarget * springStep(elapsed) }
+        }
+        if let recoverStart {
+            let elapsed = t - recoverStart
+            if elapsed >= 0 { return recoverFrom * (1 - springStep(elapsed)) }
+        }
+        return 0
+    }
+
+    private func springStep(_ t: TimeInterval) -> Double {
+        let damping = 0.42, omega = 9.0
+        let damped = omega * (1 - damping * damping).squareRoot()
+        let envelope = exp(-damping * omega * t)
+        return 1 - envelope * (cos(damped * t) + (damping * omega / damped) * sin(damped * t))
+    }
+
     // MARK: - 场景
 
-    private func drawScene(in context: inout GraphicsContext, size: CGSize, t: TimeInterval) {
+    private func drawScene(in context: inout GraphicsContext, size: CGSize, t rawT: TimeInterval) {
         guard size.width > 0, size.height > 0 else { return }
+        let t = isPaused ? 0 : rawT
 
         let progress = min(max(burnProgress, 0), 1)
         let intensity = min(max(level, 0), 1)
+        let brightness = isPaused ? intensity * 0.55 : intensity
 
-        let candleWidth = size.width * 0.24
-        let fullHeight = size.height * 0.42
-        let bottom = size.height * 1.02
-        var top = bottom - fullHeight * (1 - 0.55 * progress)
-        var cx = size.width / 2
+        let available = max(size.height - topReserve - bottomReserve, 1)
+        let candleWidth = min(size.width * 0.21, available / 7.1)
+        let rx = candleWidth / 2
+        let capRy = rx * 0.24
+        let cx = size.width / 2
+        // 烛台前缘和投影会伸到 baseY 之下，底座整体上移留出这段深度
+        let baseY = size.height - bottomReserve - candleWidth * 0.62
+        let candleHeight = candleWidth * (4.7 - 2.5 * progress)
+        let topY = baseY - candleHeight
 
         // 声音越大 → 抖动越剧烈；flicker 同时驱动火焰、光晕与环境光
         let flicker = CGFloat(1 + (sin(t * 8.7) * 0.42 + sin(t * 15.3 + 1.2) * 0.26
                                     + sin(t * 23.9 + 0.7) * 0.15)
                                * (0.14 + Double(intensity) * 0.30))
-        let brightness = isPaused ? intensity * 0.55 : intensity
 
-        if isLit && !isPaused && !isFallen {
+        // 只让火焰跟着声音抖，蜡烛和烛台保持不动
+        var flameX = cx
+        var flameStretch: CGFloat = 0
+        if isLit, !isPaused, fallStart == nil {
             let jump = Double(max(0, (intensity - 0.45) / 0.55))
             if jump > 0 {
-                cx += CGFloat(sin(t * 27.0) * jump * 1.8 + sin(t * 41.0 + 1.1) * jump * 0.9)
-                top -= CGFloat(abs(sin(t * 19.0 + 0.3)) * jump * 2.6)
+                flameX += CGFloat(sin(t * 27.0) * jump * 1.8 + sin(t * 41.0 + 1.1) * jump * 0.9)
+                flameStretch = CGFloat(abs(sin(t * 19.0 + 0.3)) * jump * 2.6)
             }
         }
-        let candleHeight = bottom - top
 
-        let flameHeight = size.height * (0.11 + brightness * 0.19) * (0.95 + 0.08 * flicker)
-        let flameWidth = candleWidth * (0.22 + brightness * 0.26)
-        let baseY = top - size.height * 0.018
+        let wickHeight = candleWidth * 0.20
+        let flameHeight = candleWidth * (0.95 + 0.55 * brightness) * (0.95 + 0.08 * flicker) + flameStretch
+        let flameWidth = candleWidth * (0.40 + 0.26 * brightness)
+        let flameBaseY = topY - wickHeight * 0.45
 
+        drawBackdrop(in: &context, size: size)
         if isLit {
-            drawAmbientLight(in: &context, cx: cx, baseY: baseY, flameHeight: flameHeight,
+            drawAmbientLight(in: &context, cx: flameX, baseY: flameBaseY, flameHeight: flameHeight,
                              size: size, brightness: brightness, flicker: flicker)
         }
+        drawTable(in: &context, size: size, cx: cx, baseY: baseY, candleWidth: candleWidth,
+                  brightness: brightness, flicker: flicker)
 
-        drawCandleBody(in: &context, cx: cx, width: candleWidth, top: top, bottom: bottom,
+        let dish = DishGeometry(cx: cx, centerY: baseY + candleWidth * 0.07,
+                                rx: candleWidth * 1.05, ry: candleWidth * 1.05 * 0.30,
+                                wall: candleWidth * 0.12)
+        drawDishShadow(in: &context, dish: dish)
+        drawDishBack(in: &context, dish: dish, brightness: brightness)
+
+        // 蜡烛与火焰作为一个整体绕底部倒下，烛台和桌面不动
+        var candleContext = context
+        let angle = fallAngle(at: rawT)
+        if angle != 0 {
+            candleContext.translateBy(x: cx, y: baseY)
+            candleContext.rotate(by: .degrees(angle))
+            candleContext.translateBy(x: -cx, y: -baseY)
+        }
+
+        drawCandleBody(in: &candleContext, cx: cx, rx: rx, capRy: capRy, topY: topY, baseY: baseY,
                        brightness: brightness)
-        drawMeltedPool(in: &context, cx: cx, width: candleWidth, top: top, progress: progress,
-                       brightness: brightness, t: t)
-        drawDrips(in: &context, cx: cx, width: candleWidth, top: top, height: candleHeight, t: t)
-        drawWick(in: &context, cx: cx, top: top, height: size.height * 0.028, lit: isLit,
-                 brightness: brightness, flicker: flicker)
+        drawCandleTop(in: &candleContext, cx: cx, rx: rx, capRy: capRy, topY: topY,
+                      progress: progress, brightness: brightness, flicker: flicker, t: t)
+        drawDrips(in: &candleContext, cx: cx, rx: rx, capRy: capRy, topY: topY,
+                  height: candleHeight, progress: progress)
+        drawWick(in: &candleContext, cx: cx, baseY: topY + capRy * 0.15, height: wickHeight,
+                 lit: isLit, brightness: brightness, flicker: flicker)
 
         if isLit {
-            drawGlow(in: &context, cx: cx, baseY: baseY, flameHeight: flameHeight,
-                     flameWidth: flameWidth, brightness: brightness, flicker: flicker)
-            drawFlame(in: &context, cx: cx, baseY: baseY, height: flameHeight, width: flameWidth,
+            drawGlow(in: &context, cx: flameX, baseY: flameBaseY, flameHeight: flameHeight,
+                     flameWidth: flameWidth, candleWidth: candleWidth,
+                     brightness: brightness, flicker: flicker)
+            drawFlame(in: &candleContext, cx: flameX, baseY: flameBaseY, height: flameHeight,
+                      width: flameWidth,
                       sway: flameWidth * (0.10 + brightness * 0.22),
                       turbulence: flameHeight * (0.030 + brightness * 0.050),
-                      t: isPaused ? 0 : t, brightness: brightness)
+                      t: t, brightness: brightness)
             if !isPaused {
-                drawSparks(in: &context, cx: cx, baseY: baseY - flameHeight, t: t,
+                drawSparks(in: &candleContext, cx: flameX, baseY: flameBaseY - flameHeight, t: t,
                            brightness: brightness)
             }
         } else if let extinguishedAt = extinguishTime {
-            let age = t - extinguishedAt
+            let age = rawT - extinguishedAt
             if age >= 0, age < 3.2 {
-                drawSmoke(in: &context, cx: cx, top: top - size.height * 0.04, age: age)
+                drawSmoke(in: &context, cx: cx, top: topY - wickHeight, age: age)
             }
         }
+
+        drawDishFront(in: &context, dish: dish, brightness: brightness)
     }
 
-    // MARK: - 光照
+    // MARK: - 墙面与桌面
+
+    private func drawBackdrop(in context: inout GraphicsContext, size: CGSize) {
+        context.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(
+            Gradient(colors: [
+                Color(red: 0.060, green: 0.043, blue: 0.034),
+                Color(red: 0.040, green: 0.029, blue: 0.024)
+            ]),
+            startPoint: CGPoint(x: 0, y: 0),
+            endPoint: CGPoint(x: 0, y: size.height)))
+    }
 
     /// 环境光：场景里唯一的暖光源，中心在火焰几何中心略偏下（最亮点在内焰）。
     private func drawAmbientLight(in context: inout GraphicsContext, cx: CGFloat, baseY: CGFloat,
                                   flameHeight: CGFloat, size: CGSize,
                                   brightness: CGFloat, flicker: CGFloat) {
         let center = CGPoint(x: cx, y: baseY - flameHeight * 0.35)
-        let radius = size.width * (0.70 + brightness * 0.40)
-        let strength = Double((0.05 + brightness * 0.09) * (0.90 + 0.20 * flicker))
+        let radius = max(size.width, size.height) * (0.55 + brightness * 0.30)
+        let strength = Double((0.06 + brightness * 0.11) * (0.90 + 0.20 * flicker))
         context.fill(Path(CGRect(origin: .zero, size: size)), with: .radialGradient(
             Gradient(colors: [
                 Color(red: 1.00, green: 0.66, blue: 0.32).opacity(strength),
@@ -144,177 +231,410 @@ struct CandleView: View {
             center: center, startRadius: radius * 0.05, endRadius: radius))
     }
 
-    /// 火焰光晕（bloom）：加色叠加，半径与强度跟随同一个 flicker。
-    private func drawGlow(in context: inout GraphicsContext, cx: CGFloat, baseY: CGFloat,
-                          flameHeight: CGFloat, flameWidth: CGFloat,
-                          brightness: CGFloat, flicker: CGFloat) {
-        let center = CGPoint(x: cx, y: baseY - flameHeight * 0.45)
-        let radius = flameWidth * (2.0 + brightness * 2.6) * (0.92 + 0.16 * flicker)
+    private func drawTable(in context: inout GraphicsContext, size: CGSize, cx: CGFloat, baseY: CGFloat,
+                           candleWidth: CGFloat, brightness: CGFloat, flicker: CGFloat) {
+        let horizon = baseY - candleWidth * 0.42
+        let rect = CGRect(x: 0, y: horizon, width: size.width, height: size.height - horizon)
+        context.fill(Path(rect), with: .linearGradient(Gradient(colors: [
+            Color(red: 0.105, green: 0.074, blue: 0.054),
+            Color(red: 0.058, green: 0.041, blue: 0.032),
+            Color(red: 0.032, green: 0.023, blue: 0.019)
+        ]), startPoint: CGPoint(x: 0, y: horizon), endPoint: CGPoint(x: 0, y: size.height)))
+
+        guard brightness > 0.01 else { return }
+        let poolRx = candleWidth * 3.6
+        let poolRy = poolRx * 0.24
         context.blendMode = .plusLighter
-        context.opacity = Double(0.30 + 0.35 * brightness)
-        let rect = CGRect(x: center.x - radius, y: center.y - radius,
-                          width: radius * 2, height: radius * 2)
-        context.fill(Path(ellipseIn: rect), with: .radialGradient(
-            Gradient(colors: [
-                Color(red: 1.00, green: 0.70, blue: 0.34).opacity(0.55),
-                Color(red: 1.00, green: 0.48, blue: 0.16).opacity(0.20),
-                Color(red: 1.00, green: 0.32, blue: 0.08).opacity(0)
-            ]),
-            center: center, startRadius: 0, endRadius: radius))
+        fillEllipse(in: &context, center: CGPoint(x: cx, y: baseY + poolRy * 0.30),
+                    rx: poolRx, ry: poolRy, colors: [
+            Color(red: 1.00, green: 0.62, blue: 0.28)
+                .opacity(Double(0.22 * brightness * (0.90 + 0.20 * flicker))),
+            Color(red: 1.00, green: 0.45, blue: 0.16).opacity(Double(0.08 * brightness)),
+            Color(red: 1.00, green: 0.35, blue: 0.10).opacity(0)
+        ])
+        context.blendMode = .normal
+    }
+
+    // MARK: - 烛台
+
+    private struct DishGeometry {
+        let cx: CGFloat
+        let centerY: CGFloat
+        let rx: CGFloat
+        let ry: CGFloat
+        let wall: CGFloat
+
+        var innerRx: CGFloat { rx * 0.86 }
+        var innerRy: CGFloat { ry * 0.86 }
+        var innerCenter: CGPoint { CGPoint(x: cx, y: centerY + ry * 0.04) }
+    }
+
+    private func drawDishShadow(in context: inout GraphicsContext, dish: DishGeometry) {
+        fillEllipse(in: &context,
+                    center: CGPoint(x: dish.cx, y: dish.centerY + dish.wall),
+                    rx: dish.rx * 1.35, ry: dish.ry * 1.45, colors: [
+            Color.black.opacity(0.55),
+            Color.black.opacity(0.22),
+            Color.black.opacity(0)
+        ])
+    }
+
+    private func drawDishBack(in context: inout GraphicsContext, dish: DishGeometry, brightness: CGFloat) {
+        // 侧壁：顶面下弧与底面下弧之间的环带
+        let top = ellipsePoints(center: CGPoint(x: dish.cx, y: dish.centerY), rx: dish.rx, ry: dish.ry, lower: true)
+        let bottom = ellipsePoints(center: CGPoint(x: dish.cx, y: dish.centerY + dish.wall),
+                                   rx: dish.rx * 0.93, ry: dish.ry * 0.93, lower: true)
+        var wall = Path()
+        wall.move(to: top[top.count - 1])
+        for point in bottom.reversed().dropFirst() { wall.addLine(to: point) }
+        wall.addLine(to: top[0])
+        for point in top.dropFirst() { wall.addLine(to: point) }
+        wall.closeSubpath()
+
+        context.fill(wall, with: .linearGradient(Gradient(stops: [
+            .init(color: Color(red: 0.20, green: 0.13, blue: 0.07), location: 0.00),
+            .init(color: Color(red: 0.52, green: 0.36, blue: 0.17), location: 0.22),
+            .init(color: Color(red: 0.74, green: 0.55, blue: 0.27), location: 0.40),
+            .init(color: Color(red: 0.46, green: 0.31, blue: 0.15), location: 0.70),
+            .init(color: Color(red: 0.18, green: 0.12, blue: 0.06), location: 1.00)
+        ]), startPoint: CGPoint(x: dish.cx - dish.rx, y: 0), endPoint: CGPoint(x: dish.cx + dish.rx, y: 0)))
+
+        // 盘面：外沿亮、越往里越暗
+        fillEllipse(in: &context, center: CGPoint(x: dish.cx, y: dish.centerY),
+                    rx: dish.rx, ry: dish.ry, colors: [
+            Color(red: 0.30, green: 0.20, blue: 0.10),
+            Color(red: 0.54, green: 0.38, blue: 0.18),
+            Color(red: 0.80, green: 0.62, blue: 0.32)
+        ])
+
+        // 盘心凹槽
+        fillEllipse(in: &context, center: dish.innerCenter, rx: dish.innerRx, ry: dish.innerRy, colors: [
+            Color(red: 0.15, green: 0.10, blue: 0.06),
+            Color(red: 0.22, green: 0.15, blue: 0.08),
+            Color(red: 0.30, green: 0.21, blue: 0.11)
+        ])
+
+        guard brightness > 0.01 else { return }
+        context.blendMode = .plusLighter
+        fillEllipse(in: &context, center: dish.innerCenter, rx: dish.innerRx, ry: dish.innerRy, colors: [
+            Color(red: 1.00, green: 0.60, blue: 0.26).opacity(Double(0.30 * brightness)),
+            Color(red: 1.00, green: 0.45, blue: 0.16).opacity(Double(0.10 * brightness)),
+            Color(red: 1.00, green: 0.35, blue: 0.10).opacity(0)
+        ])
+        context.blendMode = .normal
+    }
+
+    /// 烛台前缘：外沿与内沿之间的下半环带，加一道受光高光。
+    private func drawDishFront(in context: inout GraphicsContext, dish: DishGeometry, brightness: CGFloat) {
+        let outer = ellipsePoints(center: CGPoint(x: dish.cx, y: dish.centerY), rx: dish.rx, ry: dish.ry, lower: true)
+        let inner = ellipsePoints(center: dish.innerCenter, rx: dish.innerRx, ry: dish.innerRy, lower: true)
+        var rim = Path()
+        rim.move(to: outer[0])
+        for point in outer.dropFirst() { rim.addLine(to: point) }
+        for point in inner.reversed() { rim.addLine(to: point) }
+        rim.closeSubpath()
+
+        context.fill(rim, with: .linearGradient(Gradient(colors: [
+            Color(red: 0.30, green: 0.20, blue: 0.10),
+            Color(red: 0.64, green: 0.46, blue: 0.22),
+            Color(red: 0.34, green: 0.23, blue: 0.11)
+        ]), startPoint: CGPoint(x: dish.cx - dish.rx, y: 0), endPoint: CGPoint(x: dish.cx + dish.rx, y: 0)))
+
+        var highlight = Path()
+        highlight.move(to: outer[0])
+        for point in outer.dropFirst() { highlight.addLine(to: point) }
+        context.stroke(highlight, with: .color(Color(red: 1.00, green: 0.86, blue: 0.60)
+            .opacity(Double(0.20 + 0.35 * brightness))), lineWidth: 1.2)
+    }
+
+    // MARK: - 蜡烛本体
+
+    private func drawCandleBody(in context: inout GraphicsContext, cx: CGFloat, rx: CGFloat, capRy: CGFloat,
+                                topY: CGFloat, baseY: CGFloat, brightness: CGFloat) {
+        let body = cylinderPath(cx: cx, topY: topY, baseY: baseY, rx: rx, ry: capRy)
+        let height = baseY - topY
+
+        // 横向明暗：左暗 → 偏左高光 → 右侧受光 → 右缘最暗，读成一根圆柱
+        context.fill(body, with: .linearGradient(Gradient(stops: [
+            .init(color: Color(red: 0.56, green: 0.49, blue: 0.39), location: 0.00),
+            .init(color: Color(red: 0.88, green: 0.82, blue: 0.70), location: 0.12),
+            .init(color: Color(red: 1.00, green: 0.98, blue: 0.92), location: 0.34),
+            .init(color: Color(red: 0.97, green: 0.93, blue: 0.84), location: 0.56),
+            .init(color: Color(red: 0.78, green: 0.71, blue: 0.59), location: 0.84),
+            .init(color: Color(red: 0.50, green: 0.43, blue: 0.34), location: 1.00)
+        ]), startPoint: CGPoint(x: cx - rx, y: 0), endPoint: CGPoint(x: cx + rx, y: 0)))
+
+        // 石蜡半透：靠近火焰的顶部透出暖光
+        if brightness > 0.02 {
+            let glowHeight = min(height * 0.6, rx * 2.6)
+            context.fill(body, with: .linearGradient(Gradient(colors: [
+                Color(red: 1.00, green: 0.72, blue: 0.42).opacity(Double(0.34 * brightness)),
+                Color(red: 1.00, green: 0.60, blue: 0.26).opacity(Double(0.10 * brightness)),
+                Color(red: 1.00, green: 0.60, blue: 0.26).opacity(0)
+            ]), startPoint: CGPoint(x: 0, y: topY), endPoint: CGPoint(x: 0, y: topY + glowHeight)))
+        }
+
+        // 底部压暗：靠近烛台的一段被盘沿遮住一部分光
+        context.fill(body, with: .linearGradient(Gradient(colors: [
+            Color.black.opacity(0),
+            Color.black.opacity(0.30)
+        ]), startPoint: CGPoint(x: 0, y: baseY - height * 0.28),
+           endPoint: CGPoint(x: 0, y: baseY + capRy)))
+
+        // 竖向柔光带
+        context.blendMode = .plusLighter
+        fillEllipse(in: &context, center: CGPoint(x: cx - rx * 0.36, y: (topY + baseY) / 2),
+                    rx: rx * 0.20, ry: height * 0.42, colors: [
+            Color.white.opacity(0.16),
+            Color.white.opacity(0.05),
+            Color.white.opacity(0)
+        ])
+        context.blendMode = .normal
+    }
+
+    /// 顶面：外沿蜡壁 + 凹陷的熔蜡池。池心比顶面略低，所以远侧内壁露得更多。
+    private func drawCandleTop(in context: inout GraphicsContext, cx: CGFloat, rx: CGFloat, capRy: CGFloat,
+                               topY: CGFloat, progress: CGFloat, brightness: CGFloat,
+                               flicker: CGFloat, t: TimeInterval) {
+        let center = CGPoint(x: cx, y: topY)
+        fillEllipse(in: &context, center: center, rx: rx, ry: capRy, colors: [
+            Color(red: 1.00, green: 0.98, blue: 0.93),
+            Color(red: 0.95, green: 0.90, blue: 0.80),
+            Color(red: 0.84, green: 0.77, blue: 0.64)
+        ])
+
+        let wellScale = 0.66 + 0.12 * progress
+        let wellCenter = CGPoint(x: cx, y: topY + capRy * 0.12)
+        let wellRx = rx * wellScale
+        let wellRy = capRy * wellScale
+
+        // 熔蜡池：轮廓用噪声扰动（圆周采样，保证接缝连续）
+        let steps = 28
+        let ct = CGFloat(t)
+        var pool = Path()
+        for i in 0...steps {
+            let a = CGFloat(i) / CGFloat(steps) * 2 * .pi
+            let n = valueNoise(cos(a) * 2.2, sin(a) * 2.2 + ct * 0.05) - 0.5
+            let p = CGPoint(x: wellCenter.x + cos(a) * wellRx * (1 + n * 0.10),
+                            y: wellCenter.y + sin(a) * wellRy * (1 + n * 0.10))
+            if i == 0 { pool.move(to: p) } else { pool.addLine(to: p) }
+        }
+        pool.closeSubpath()
+        context.fill(pool, with: .linearGradient(Gradient(colors: [
+            Color(red: 0.72, green: 0.62, blue: 0.48),
+            Color(red: 0.90, green: 0.81, blue: 0.65),
+            Color(red: 0.66, green: 0.56, blue: 0.43)
+        ]), startPoint: CGPoint(x: cx, y: wellCenter.y - wellRy),
+           endPoint: CGPoint(x: cx, y: wellCenter.y + wellRy)))
+
+        // 远侧内壁被火焰照亮
+        let upper = ellipsePoints(center: wellCenter, rx: wellRx, ry: wellRy, lower: false)
+        var wall = Path()
+        wall.move(to: upper[0])
+        for point in upper.dropFirst() { wall.addLine(to: point) }
+        context.stroke(wall, with: .color(Color(red: 1.00, green: 0.86, blue: 0.62)
+            .opacity(Double(0.28 + 0.45 * brightness))), lineWidth: max(1, rx * 0.05))
+
+        // 液面高光（偏一侧，不是正圆硬币感）
+        let specRect = CGRect(x: cx - wellRx * 0.55, y: wellCenter.y - wellRy * 0.55,
+                              width: wellRx * 1.1, height: wellRy * 0.5)
+        context.fill(Path(ellipseIn: specRect), with: .linearGradient(Gradient(colors: [
+            Color(red: 1.00, green: 0.95, blue: 0.82).opacity(Double(0.25 + 0.35 * brightness)),
+            Color(red: 1.00, green: 0.95, blue: 0.82).opacity(0)
+        ]), startPoint: CGPoint(x: specRect.minX, y: 0), endPoint: CGPoint(x: specRect.maxX, y: 0)))
+
+        // 火焰在液面上的倒影
+        if brightness > 0.02 {
+            context.blendMode = .plusLighter
+            fillEllipse(in: &context, center: CGPoint(x: cx, y: wellCenter.y + wellRy * 0.15),
+                        rx: wellRx * 0.22, ry: wellRy * 0.55, colors: [
+                Color(red: 1.00, green: 0.85, blue: 0.55)
+                    .opacity(Double(0.55 * brightness * (0.85 + 0.15 * flicker))),
+                Color(red: 1.00, green: 0.60, blue: 0.25).opacity(Double(0.20 * brightness)),
+                Color(red: 1.00, green: 0.45, blue: 0.15).opacity(0)
+            ])
+            context.blendMode = .normal
+        }
+
+        // 外沿：远侧吃到火焰的轮廓光，近侧一道暗边把唇口交代清楚
+        let outerUpper = ellipsePoints(center: center, rx: rx, ry: capRy, lower: false)
+        var rimLight = Path()
+        rimLight.move(to: outerUpper[0])
+        for point in outerUpper.dropFirst() { rimLight.addLine(to: point) }
+        context.stroke(rimLight, with: .color(Color(red: 1.00, green: 0.80, blue: 0.52)
+            .opacity(Double(0.20 + 0.40 * brightness))), lineWidth: 1.2)
+
+        let outerLower = ellipsePoints(center: center, rx: rx, ry: capRy, lower: true)
+        var lip = Path()
+        lip.move(to: outerLower[0])
+        for point in outerLower.dropFirst() { lip.addLine(to: point) }
+        context.stroke(lip, with: .color(Color(red: 0.45, green: 0.38, blue: 0.28).opacity(0.35)),
+                       lineWidth: 1)
+    }
+
+    private struct Drip {
+        /// 相对蜡烛半径的横向位置。
+        let offset: CGFloat
+        /// 相对蜡烛高度的最大长度。
+        let length: CGFloat
+        /// 相对蜡烛直径的宽度。
+        let width: CGFloat
+    }
+
+    private static let drips: [Drip] = [
+        Drip(offset: -0.36, length: 0.42, width: 0.085),
+        Drip(offset: 0.32, length: 0.30, width: 0.075),
+        Drip(offset: -0.12, length: 0.18, width: 0.070),
+        Drip(offset: 0.46, length: 0.46, width: 0.065),
+        Drip(offset: 0.08, length: 0.10, width: 0.060)
+    ]
+
+    /// 滴蜡：每条都从唇口挂下来，随燃烧进度变长，末端鼓成一颗水滴。
+    private func drawDrips(in context: inout GraphicsContext, cx: CGFloat, rx: CGFloat, capRy: CGFloat,
+                           topY: CGFloat, height: CGFloat, progress: CGFloat) {
+        for drip in Self.drips {
+            let x = cx + rx * drip.offset
+            let lipY = topY + capRy * (1 - drip.offset * drip.offset).squareRoot()
+            let w = rx * 2 * drip.width
+            let len = height * drip.length * (0.28 + 0.72 * progress)
+            guard len > w else { continue }
+            let shape = dripPath(x: x, topY: lipY - 1, width: w, length: len)
+
+            var shadow = context
+            shadow.translateBy(x: w * 0.24, y: w * 0.10)
+            shadow.fill(shape, with: .color(Color.black.opacity(0.20)))
+
+            context.fill(shape, with: .linearGradient(Gradient(colors: [
+                Color(red: 1.00, green: 0.98, blue: 0.93),
+                Color(red: 0.96, green: 0.92, blue: 0.82),
+                Color(red: 0.82, green: 0.75, blue: 0.62)
+            ]), startPoint: CGPoint(x: x - w / 2, y: 0), endPoint: CGPoint(x: x + w / 2, y: 0)))
+
+            let bulb = CGRect(x: x - w * 0.26, y: lipY + len - w * 0.95, width: w * 0.36, height: w * 0.5)
+            context.fill(Path(ellipseIn: bulb), with: .color(Color.white.opacity(0.55)))
+        }
+    }
+
+    private func dripPath(x: CGFloat, topY: CGFloat, width w: CGFloat, length len: CGFloat) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: x - w / 2, y: topY))
+        path.addLine(to: CGPoint(x: x - w * 0.40, y: topY + len - w * 0.62))
+        path.addCurve(to: CGPoint(x: x + w * 0.40, y: topY + len - w * 0.62),
+                      control1: CGPoint(x: x - w * 0.66, y: topY + len + w * 0.28),
+                      control2: CGPoint(x: x + w * 0.66, y: topY + len + w * 0.28))
+        path.addLine(to: CGPoint(x: x + w / 2, y: topY))
+        path.closeSubpath()
+        return path
+    }
+
+    private func drawWick(in context: inout GraphicsContext, cx: CGFloat, baseY: CGFloat, height: CGFloat,
+                          lit: Bool, brightness: CGFloat, flicker: CGFloat) {
+        let steps = 14
+        var left: [CGPoint] = []
+        var right: [CGPoint] = []
+        for i in 0...steps {
+            let v = CGFloat(i) / CGFloat(steps)
+            let x = cx + sin(v * 1.9) * height * 0.15
+            let y = baseY - height * v
+            let w = height * (0.20 - 0.10 * v)
+            left.append(CGPoint(x: x - w / 2, y: y))
+            right.append(CGPoint(x: x + w / 2, y: y))
+        }
+        var path = Path()
+        path.move(to: left[0])
+        for point in left.dropFirst() { path.addLine(to: point) }
+        for point in right.reversed() { path.addLine(to: point) }
+        path.closeSubpath()
+        context.fill(path, with: .linearGradient(Gradient(colors: [
+            Color(red: 0.24, green: 0.18, blue: 0.14),
+            Color(red: 0.08, green: 0.06, blue: 0.05)
+        ]), startPoint: CGPoint(x: 0, y: baseY), endPoint: CGPoint(x: 0, y: baseY - height)))
+
+        guard lit else { return }
+        let tip = CGPoint(x: cx + sin(1.9) * height * 0.15, y: baseY - height)
+        let emberRadius = height * 0.30
+        context.blendMode = .plusLighter
+        context.opacity = Double(min(1, 0.45 + 0.55 * brightness * flicker))
+        fillEllipse(in: &context, center: tip, rx: emberRadius, ry: emberRadius, colors: [
+            Color(red: 1.00, green: 0.74, blue: 0.32),
+            Color(red: 1.00, green: 0.34, blue: 0.08).opacity(0.35),
+            Color(red: 1.00, green: 0.30, blue: 0.08).opacity(0)
+        ])
         context.opacity = 1
         context.blendMode = .normal
     }
 
-    // MARK: - 蜡体
+    // MARK: - 光晕
 
-    private func drawCandleBody(in context: inout GraphicsContext, cx: CGFloat, width: CGFloat,
-                                top: CGFloat, bottom: CGFloat, brightness: CGFloat) {
-        let rect = CGRect(x: cx - width / 2, y: top, width: width, height: bottom - top)
-        let wax = Gradient(colors: [
-            Color(red: 0.78, green: 0.72, blue: 0.60),
-            Color(red: 0.99, green: 0.96, blue: 0.88),
-            Color(red: 1.00, green: 0.98, blue: 0.93),
-            Color(red: 0.82, green: 0.75, blue: 0.62)
-        ])
-        context.fill(Path(roundedRect: rect, cornerRadius: width * 0.10), with: .linearGradient(
-            wax, startPoint: CGPoint(x: rect.minX, y: 0), endPoint: CGPoint(x: rect.maxX, y: 0)))
-
-        // 石蜡半透：靠近火焰的顶部透出暖光
-        if brightness > 0.02 {
-            let glowHeight = min(rect.height * 0.45, width * 1.2)
-            let glowRect = CGRect(x: rect.minX, y: top, width: rect.width, height: glowHeight)
-            context.fill(Path(roundedRect: glowRect, cornerRadius: width * 0.10), with: .linearGradient(
-                Gradient(colors: [
-                    Color(red: 1.00, green: 0.74, blue: 0.44).opacity(Double(0.26 * brightness)),
-                    Color(red: 1.00, green: 0.62, blue: 0.28).opacity(Double(0.08 * brightness)),
-                    Color(red: 1.00, green: 0.62, blue: 0.28).opacity(0)
-                ]),
-                startPoint: CGPoint(x: 0, y: glowRect.minY),
-                endPoint: CGPoint(x: 0, y: glowRect.maxY)))
-        }
-
-        // 顶部轮廓光
-        let rim = Path { p in
-            p.move(to: CGPoint(x: rect.minX + width * 0.10, y: top + 1))
-            p.addLine(to: CGPoint(x: rect.maxX - width * 0.10, y: top + 1))
-        }
-        context.stroke(rim, with: .color(Color(red: 1.00, green: 0.78, blue: 0.50)
-            .opacity(Double(0.18 + 0.30 * brightness))), lineWidth: 1.5)
-
-        let shadow = Gradient(colors: [Color.black.opacity(0.22), Color.black.opacity(0)])
-        let shadowRect = CGRect(x: cx - width * 0.9, y: bottom - 2, width: width * 1.8, height: 10)
-        context.fill(Path(ellipseIn: shadowRect), with: .radialGradient(
-            shadow, center: CGPoint(x: cx, y: bottom), startRadius: 0, endRadius: width * 0.9))
-    }
-
-    /// 熔蜡池：随燃烧进度变大，轮廓用噪声扰动（圆周采样，保证接缝连续）。
-    private func drawMeltedPool(in context: inout GraphicsContext, cx: CGFloat, width: CGFloat,
-                                top: CGFloat, progress: CGFloat, brightness: CGFloat,
-                                t: TimeInterval) {
-        let radius = width * (0.30 + 0.10 * progress)
-        let steps = 20
-        let ct = CGFloat(t)
-        var path = Path()
-        for i in 0...steps {
-            let a = CGFloat(i) / CGFloat(steps) * 2 * .pi
-            let n = valueNoise(cos(a) * 2.2, sin(a) * 2.2 + ct * 0.05) - 0.5
-            let r = radius * (1 + n * 0.22)
-            let p = CGPoint(x: cx + cos(a) * r, y: top + sin(a) * r * 0.30)
-            if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
-        }
-        path.closeSubpath()
-
-        context.fill(path, with: .linearGradient(
-            Gradient(colors: [
-                Color(red: 1.00, green: 0.94, blue: 0.83),
-                Color(red: 0.93, green: 0.84, blue: 0.68),
-                Color(red: 0.80, green: 0.70, blue: 0.55)
-            ]),
-            startPoint: CGPoint(x: cx, y: top - radius * 0.30),
-            endPoint: CGPoint(x: cx, y: top + radius * 0.30)))
-
-        // 液面高光（偏一侧，不是正圆硬币感）
-        let highlight = CGRect(x: cx - radius * 0.58, y: top - radius * 0.22,
-                               width: radius * 1.16, height: radius * 0.18)
-        context.fill(Path(ellipseIn: highlight), with: .linearGradient(
-            Gradient(colors: [
-                Color(red: 1.00, green: 0.93, blue: 0.76).opacity(Double(0.28 + 0.34 * brightness)),
-                Color(red: 1.00, green: 0.93, blue: 0.76).opacity(0)
-            ]),
-            startPoint: CGPoint(x: highlight.minX, y: 0),
-            endPoint: CGPoint(x: highlight.maxX, y: 0)))
-    }
-
-    private func drawDrips(in context: inout GraphicsContext, cx: CGFloat, width: CGFloat,
-                           top: CGFloat, height: CGFloat, t: TimeInterval) {
-        let drips: [(offset: CGFloat, length: CGFloat, speed: CGFloat, phase: CGFloat)] = [
-            (-0.30, 0.28, 0.30, 0.0),
-            ( 0.33, 0.18, 0.22, 1.7),
-            ( 0.10, 0.11, 0.18, 3.2)
-        ]
-        for drip in drips {
-            let x = cx + width * drip.offset
-            let len = height * drip.length * (0.85 + 0.15 * sin(t * drip.speed + drip.phase))
-            let w = width * (0.055 + abs(drip.offset) * 0.05)
-            let rect = CGRect(x: x - w / 2, y: top + width * 0.06, width: w, height: len)
-            let wax = Gradient(colors: [
-                Color(red: 1.00, green: 0.97, blue: 0.89),
-                Color(red: 0.88, green: 0.81, blue: 0.67)
-            ])
-            context.fill(Path(roundedRect: rect, cornerRadius: w / 2), with: .linearGradient(
-                wax, startPoint: CGPoint(x: rect.minX, y: 0), endPoint: CGPoint(x: rect.maxX, y: 0)))
-            let dropRect = CGRect(x: x - w * 0.62, y: rect.maxY - w * 0.5, width: w * 1.24, height: w * 1.24)
-            context.fill(Path(ellipseIn: dropRect), with: .color(Color(red: 0.97, green: 0.93, blue: 0.83)))
-        }
-    }
-
-    private func drawWick(in context: inout GraphicsContext, cx: CGFloat, top: CGFloat,
-                          height: CGFloat, lit: Bool, brightness: CGFloat, flicker: CGFloat) {
-        var wick = Path()
-        wick.move(to: CGPoint(x: cx, y: top + 2))
-        wick.addCurve(to: CGPoint(x: cx + 1.5, y: top - height),
-                      control1: CGPoint(x: cx - 1, y: top - height * 0.4),
-                      control2: CGPoint(x: cx + 2.5, y: top - height * 0.7))
-        context.stroke(wick, with: .color(Color(red: 0.12, green: 0.10, blue: 0.09)),
-                       lineWidth: 2.0)
-        guard lit else { return }
-        let ember = CGRect(x: cx - 2.2, y: top - height - 1.6, width: 4.8, height: 4.8)
+    /// 火焰光晕（bloom）：加色叠加，半径与强度跟随同一个 flicker。
+    private func drawGlow(in context: inout GraphicsContext, cx: CGFloat, baseY: CGFloat,
+                          flameHeight: CGFloat, flameWidth: CGFloat, candleWidth: CGFloat,
+                          brightness: CGFloat, flicker: CGFloat) {
+        let center = CGPoint(x: cx, y: baseY - flameHeight * 0.45)
         context.blendMode = .plusLighter
-        context.opacity = Double(min(1, 0.45 + 0.55 * brightness * flicker))
-        context.fill(Path(ellipseIn: ember), with: .radialGradient(
-            Gradient(colors: [Color(red: 1.00, green: 0.72, blue: 0.30),
-                              Color(red: 1.00, green: 0.30, blue: 0.08).opacity(0),
-                              Color(red: 1.00, green: 0.30, blue: 0.08).opacity(0)]),
-            center: CGPoint(x: cx, y: top - height), startRadius: 0, endRadius: 4.5))
+
+        // 大范围柔光：让墙面和桌面真的像被照亮
+        let haloRadius = candleWidth * (1.9 + 1.5 * brightness) * (0.94 + 0.12 * flicker)
+        fillEllipse(in: &context, center: center, rx: haloRadius, ry: haloRadius, colors: [
+            Color(red: 1.00, green: 0.62, blue: 0.28).opacity(Double(0.10 + 0.14 * brightness)),
+            Color(red: 1.00, green: 0.45, blue: 0.16).opacity(Double(0.04 + 0.05 * brightness)),
+            Color(red: 1.00, green: 0.32, blue: 0.08).opacity(0)
+        ])
+
+        let radius = flameWidth * (2.0 + brightness * 2.6) * (0.92 + 0.16 * flicker)
+        context.opacity = Double(0.30 + 0.35 * brightness)
+        fillEllipse(in: &context, center: center, rx: radius, ry: radius, colors: [
+            Color(red: 1.00, green: 0.70, blue: 0.34).opacity(0.55),
+            Color(red: 1.00, green: 0.48, blue: 0.16).opacity(0.20),
+            Color(red: 1.00, green: 0.32, blue: 0.08).opacity(0)
+        ])
         context.opacity = 1
         context.blendMode = .normal
     }
 
     // MARK: - 火焰
 
-    /// 三层火焰：外焰（淡、几乎不可见）、内焰（最亮、金黄）、焰心（窄、近白）。
-    /// 三层共用同一形状函数，但缩放、错相位、错振幅，避免整团火同步呼吸。
+    /// 三层火焰：外焰（淡、几乎不可见）、内焰（最亮、金黄）、焰心（窄、近白），外加贴着烛芯的蓝色底座
+    /// 和焰心里的缺氧暗区。三层共用同一形状函数，但缩放、错相位、错振幅，避免整团火同步呼吸。
     private func drawFlame(in context: inout GraphicsContext, cx: CGFloat, baseY: CGFloat,
                            height: CGFloat, width: CGFloat, sway: CGFloat, turbulence: CGFloat,
                            t: TimeInterval, brightness: CGFloat) {
-        // 外焰：淡橙红包络，只负责让边界柔和
-        let outer = flamePath(cx: cx, baseY: baseY, height: height, width: width,
-                              t: t, phase: 0, sway: sway, turbulence: turbulence,
-                              taper: 0.80, seed: 0)
-        context.fill(outer, with: .linearGradient(
-            Gradient(stops: [
-                .init(color: heatColor(0.42, alpha: 0.24), location: 0.00),
-                .init(color: heatColor(0.36, alpha: 0.13), location: 0.30),
-                .init(color: heatColor(0.28, alpha: 0.05), location: 0.62),
-                .init(color: heatColor(0.22, alpha: 0.00), location: 1.00)
-            ]),
-            startPoint: CGPoint(x: cx, y: baseY),
-            endPoint: CGPoint(x: cx, y: baseY - height)))
+        // 外焰：两层不同缩放的包络叠出柔边
+        for layer in [(scale: CGFloat(1.14), alpha: 0.45), (scale: CGFloat(1.0), alpha: 1.0)] {
+            let outer = flamePath(cx: cx, baseY: baseY, height: height * layer.scale, width: width * layer.scale,
+                                  t: t, phase: 0, sway: sway, turbulence: turbulence,
+                                  taper: 0.80, seed: 0)
+            context.fill(outer, with: .linearGradient(
+                Gradient(stops: [
+                    .init(color: heatColor(0.42, alpha: 0.24 * layer.alpha), location: 0.00),
+                    .init(color: heatColor(0.36, alpha: 0.13 * layer.alpha), location: 0.30),
+                    .init(color: heatColor(0.28, alpha: 0.05 * layer.alpha), location: 0.62),
+                    .init(color: heatColor(0.22, alpha: 0.00), location: 1.00)
+                ]),
+                startPoint: CGPoint(x: cx, y: baseY),
+                endPoint: CGPoint(x: cx, y: baseY - height * layer.scale)))
+        }
 
-        // 内焰：含碳粒，最亮的一层
+        // 蓝色底座：贴着烛芯的一圈缺氧区，位置在内焰起点之下
+        let blueWidth = width * 0.62
+        let blueHeight = height * 0.22
+        context.fill(Path(ellipseIn: CGRect(x: cx - blueWidth / 2, y: baseY - blueHeight * 0.9,
+                                            width: blueWidth, height: blueHeight * 1.2)),
+                     with: .radialGradient(
+                        Gradient(colors: [
+                            Color(red: 0.36, green: 0.62, blue: 1.00).opacity(Double(0.50 + 0.25 * brightness)),
+                            Color(red: 0.20, green: 0.40, blue: 0.95).opacity(0.22),
+                            Color(red: 0.16, green: 0.30, blue: 0.90).opacity(0)
+                        ]),
+                        center: CGPoint(x: cx, y: baseY - blueHeight * 0.35),
+                        startRadius: 0, endRadius: blueWidth * 0.62))
+
+        // 内焰：含碳粒，最亮的一层，起点比蓝色底座略高
+        let innerBaseY = baseY - height * 0.05
+        let innerHeight = height * 0.82
         context.blendMode = .plusLighter
         context.opacity = Double(0.50 + 0.28 * brightness)
-        let inner = flamePath(cx: cx, baseY: baseY, height: height * 0.85, width: width * 0.64,
+        let inner = flamePath(cx: cx, baseY: innerBaseY, height: innerHeight, width: width * 0.64,
                               t: t, phase: 0.35, sway: sway * 0.80, turbulence: turbulence * 0.90,
                               taper: 0.75, seed: 1.7)
         context.fill(inner, with: .linearGradient(
@@ -324,12 +644,13 @@ struct CandleView: View {
                 .init(color: heatColor(0.46, alpha: 0.48), location: 0.72),
                 .init(color: heatColor(0.34, alpha: 0.00), location: 1.00)
             ]),
-            startPoint: CGPoint(x: cx, y: baseY),
-            endPoint: CGPoint(x: cx, y: baseY - height * 0.85)))
+            startPoint: CGPoint(x: cx, y: innerBaseY),
+            endPoint: CGPoint(x: cx, y: innerBaseY - innerHeight)))
 
         // 焰心：窄而近白，最高不超过火焰高度的 40%
         context.opacity = Double(0.58 + 0.28 * brightness)
-        let core = flamePath(cx: cx, baseY: baseY, height: height * 0.38, width: width * 0.30,
+        let core = flamePath(cx: cx, baseY: innerBaseY - height * 0.03, height: height * 0.38,
+                             width: width * 0.30,
                              t: t, phase: 0.72, sway: sway * 0.55, turbulence: turbulence * 0.70,
                              taper: 0.80, seed: 3.4)
         context.fill(core, with: .linearGradient(
@@ -339,27 +660,25 @@ struct CandleView: View {
                 .init(color: heatColor(0.80, alpha: 0.40), location: 0.60),
                 .init(color: heatColor(0.66, alpha: 0.00), location: 0.92)
             ]),
-            startPoint: CGPoint(x: cx, y: baseY),
-            endPoint: CGPoint(x: cx, y: baseY - height * 0.38)))
+            startPoint: CGPoint(x: cx, y: innerBaseY - height * 0.03),
+            endPoint: CGPoint(x: cx, y: innerBaseY - height * 0.41)))
 
         context.opacity = 1
         context.blendMode = .normal
 
-        // 焰心（缺氧区）：贴着烛芯的一小片暗蓝，用正常混合压在内焰底部
-        let blueWidth = width * 0.50
-        let blueHeight = height * 0.18
-        let blueRect = CGRect(x: cx - blueWidth / 2, y: baseY - blueHeight,
-                              width: blueWidth, height: blueHeight)
-        context.opacity = Double(0.22 + 0.16 * brightness)
-        context.fill(Path(ellipseIn: blueRect), with: .radialGradient(
+        // 缺氧暗区：烛芯上方一小片还没烧起来的燃料蒸汽，压在内焰底部
+        let darkWidth = width * 0.34
+        let darkHeight = height * 0.16
+        let darkRect = CGRect(x: cx - darkWidth / 2, y: innerBaseY - darkHeight,
+                              width: darkWidth, height: darkHeight)
+        context.fill(Path(ellipseIn: darkRect), with: .radialGradient(
             Gradient(colors: [
-                Color(red: 0.34, green: 0.62, blue: 1.00).opacity(0.85),
-                Color(red: 0.22, green: 0.42, blue: 0.95).opacity(0.35),
-                Color(red: 0.18, green: 0.36, blue: 0.90).opacity(0)
+                Color(red: 0.10, green: 0.07, blue: 0.06).opacity(0.34),
+                Color(red: 0.14, green: 0.09, blue: 0.07).opacity(0.14),
+                Color(red: 0.14, green: 0.09, blue: 0.07).opacity(0)
             ]),
-            center: CGPoint(x: cx, y: baseY - blueHeight * 0.25),
-            startRadius: 0, endRadius: blueWidth * 0.60))
-        context.opacity = 1
+            center: CGPoint(x: cx, y: innerBaseY - darkHeight * 0.4),
+            startRadius: 0, endRadius: darkWidth * 0.6))
     }
 
     /// 火焰轮廓：底部锚定在烛芯，向上收窄并被噪声扰动。
@@ -367,7 +686,7 @@ struct CandleView: View {
                            t: TimeInterval, phase: CGFloat, sway: CGFloat, turbulence: CGFloat,
                            taper: CGFloat, seed: CGFloat) -> Path {
         var path = Path()
-        let segments = 24
+        let segments = 28
         let ct = CGFloat(t)
         var leftPoints: [CGPoint] = []
         var rightPoints: [CGPoint] = []
@@ -422,20 +741,26 @@ struct CandleView: View {
 
     // MARK: - 粒子与烟
 
+    /// 火星：真实蜡烛很少迸火星，所以只在部分时间窗里偶发一簇，而不是常驻一圈。
     private func drawSparks(in context: inout GraphicsContext, cx: CGFloat, baseY: CGFloat,
                             t: TimeInterval, brightness: CGFloat) {
-        guard brightness > 0.12 else { return }
+        guard brightness > 0.3 else { return }
+        let window = 2.4
+        let slot = floor(t / window)
+        guard hash(Int(slot) + 17) < 0.35 else { return }
+        let local = t - slot * window
+        guard local < 1.0 else { return }
+
         context.blendMode = .plusLighter
-        for i in 0..<14 {
-            let seed = hash(i + 1)
-            let life = 0.9 + hash(i + 31) * 1.6
-            let phase = (CGFloat(t) / life + seed).truncatingRemainder(dividingBy: 1)
-            let rise = 40 + hash(i + 47) * 70
+        for i in 0..<3 {
+            let seed = hash(Int(slot) * 7 + i + 3)
+            let life = 0.55 + seed * 0.4
+            let phase = min(1, local / life)
+            let rise = 26 + seed * 44
             let y = baseY - phase * rise
-            let drift = (hash(i + 71) - 0.5) * 26
-            let x = cx + drift * phase + sin(phase * 7 + seed * 12) * 4
-            let radius = (0.6 + hash(i + 61) * 1.2) * (1 - phase * 0.4)
-            let alpha = pow(Double(max(0, 1 - phase)), 3.0) * Double(brightness) * 0.9
+            let x = cx + (hash(Int(slot) * 13 + i) - 0.5) * 22 * phase + sin(phase * 7 + seed * 12) * 3
+            let radius = (0.6 + seed * 0.9) * (1 - phase * 0.4)
+            let alpha = pow(Double(max(0, 1 - phase)), 3.0) * Double(brightness) * 0.85
             context.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius,
                                                 width: radius * 2, height: radius * 2)),
                          with: .color(Color(red: 1.00, green: 0.84, blue: 0.42).opacity(alpha)))
@@ -454,16 +779,48 @@ struct CandleView: View {
             let x = cx + (seed - 0.5) * 8 + sin(p * 5 + seed * 8) * 10 * p
             let radius = (2.5 + seed * 4) * (1 + p * 2.2)
             let alpha = Double(max(0, 1 - p) * 0.16)
-            context.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius,
-                                                width: radius * 2, height: radius * 2)),
-                         with: .radialGradient(
-                            Gradient(colors: [Color(red: 0.20, green: 0.19, blue: 0.17).opacity(alpha),
-                                              Color(red: 0.20, green: 0.19, blue: 0.17).opacity(0)]),
-                            center: CGPoint(x: x, y: y), startRadius: 0, endRadius: radius))
+            fillEllipse(in: &context, center: CGPoint(x: x, y: y), rx: radius, ry: radius, colors: [
+                Color(red: 0.20, green: 0.19, blue: 0.17).opacity(alpha),
+                Color(red: 0.20, green: 0.19, blue: 0.17).opacity(0)
+            ])
         }
     }
 
-    // MARK: - 数学工具
+    // MARK: - 几何与数学工具
+
+    /// 椭圆半周采样点，顺序固定为「右端 → 左端」。
+    private func ellipsePoints(center: CGPoint, rx: CGFloat, ry: CGFloat, lower: Bool,
+                               steps: Int = 48) -> [CGPoint] {
+        (0...steps).map { i in
+            let a = CGFloat(i) / CGFloat(steps) * .pi
+            return CGPoint(x: center.x + cos(a) * rx,
+                           y: center.y + (lower ? 1 : -1) * sin(a) * ry)
+        }
+    }
+
+    private func cylinderPath(cx: CGFloat, topY: CGFloat, baseY: CGFloat, rx: CGFloat, ry: CGFloat) -> Path {
+        let top = ellipsePoints(center: CGPoint(x: cx, y: topY), rx: rx, ry: ry, lower: false)
+        let bottom = ellipsePoints(center: CGPoint(x: cx, y: baseY), rx: rx, ry: ry, lower: true)
+        var path = Path()
+        path.move(to: top[top.count - 1])
+        path.addLine(to: bottom[bottom.count - 1])
+        for point in bottom.reversed().dropFirst() { path.addLine(to: point) }
+        path.addLine(to: top[0])
+        for point in top.dropFirst() { path.addLine(to: point) }
+        path.closeSubpath()
+        return path
+    }
+
+    /// 画一个带径向渐变的椭圆：先把坐标系纵向压扁，再画正圆，渐变才能贴着椭圆边缘收干净。
+    private func fillEllipse(in context: inout GraphicsContext, center: CGPoint, rx: CGFloat, ry: CGFloat,
+                             colors: [Color], startRadius: CGFloat = 0) {
+        var c = context
+        c.translateBy(x: center.x, y: center.y)
+        c.scaleBy(x: 1, y: ry / rx)
+        c.fill(Path(ellipseIn: CGRect(x: -rx, y: -rx, width: rx * 2, height: rx * 2)),
+               with: .radialGradient(Gradient(colors: colors), center: .zero,
+                                     startRadius: startRadius, endRadius: rx))
+    }
 
     /// 黑体色温近似：暗红 → 橙 → 黄 → 近白。用四段 smoothstep 叠加，不用 HSL 色相旋转。
     private func heatColor(_ value: CGFloat, alpha: Double = 1) -> Color {
