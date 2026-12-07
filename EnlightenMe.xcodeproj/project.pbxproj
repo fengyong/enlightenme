@@ -375,6 +375,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				DEVELOPMENT_TEAM = YC9UFHH73D;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -382,7 +383,6 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "结束时使用相机拍照或录视频打卡留念。";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "需要麦克风权限感知环境音量，并录制燃烧过程的声音。";
 				INFOPLIST_KEY_NSMotionUsageDescription = "用于判断手机是否翻面朝下：翻面时自动暂停燃烧并允许熄屏，翻回后自动继续。";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "保存打卡照片或视频到相册。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -406,6 +406,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				DEVELOPMENT_TEAM = YC9UFHH73D;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -413,7 +414,6 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "结束时使用相机拍照或录视频打卡留念。";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "需要麦克风权限感知环境音量，并录制燃烧过程的声音。";
 				INFOPLIST_KEY_NSMotionUsageDescription = "用于判断手机是否翻面朝下：翻面时自动暂停燃烧并允许熄屏，翻回后自动继续。";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "保存打卡照片或视频到相册。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
