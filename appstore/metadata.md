@@ -24,12 +24,13 @@
 
 功能
 • 点燃、暂停、熄灭，随时可控
-• 燃烧时长可调（1–240 分钟）
+• 燃烧时长可调（5–90 分钟）
 • 烛火实时跟随环境音量变化，并显示当前声音强度
 • 翻面朝下：自动暂停并允许熄屏；翻回后继续
 • 燃烧全程可录音，结束后可在历史记录里回放
 • 结束时可拍照或录一段短视频作为打卡留念
 • 历史记录保存每次燃烧的时长、声音曲线、录音与打卡内容
+• 回看页顶部有打卡日历，按天汇总并用蜡烛颜色标记
 • 多种蜡体配色可选
 • 全程离线：不联网、不注册、不上传任何数据
 
@@ -62,11 +63,13 @@
 
 ### 网址
 
-- 隐私政策 URL（必填）：`https://fengyong.github.io/enlightenme/privacy-policy.html`
-- 支持 URL（必填）：`https://fengyong.github.io/enlightenme/support.html`
+- 隐私政策 URL（必填）：`https://fengyong.github.io/enlightenme/appstore/privacy-policy.html`
+- 支持 URL（必填）：`https://fengyong.github.io/enlightenme/appstore/support.html`
 - 营销 URL（可选）：留空
 
 > 仓库 `fengyong/enlightenme` 是公开仓库，GitHub Pages 免费可用。
+> 开启方式：仓库 Settings → Pages → Source 选「Deploy from a branch」→ 分支 `main`、目录 `/ (root)` → Save。
+> 两个页面文件已在 `appstore/` 下（`privacy-policy.html`、`support.html`），需要先推到远端才会生效。
 
 ### 审核备注（App Review Notes）
 
@@ -81,12 +84,22 @@
 
 ## 2. 截图
 
-- 只需 iPhone 一套（iPad 支持已砍掉）。
-- 尺寸按 App Store Connect 页面上列出的必填项来，通常是 6.9″（1320×2868）；6.5″ 可选，会被自动缩放。
-- 建议 4–5 张：首页未点燃 / 燃烧中（含声音强度条）/ 燃烧设置 / 打卡页 / 历史与回放。
-- 截图文案必须是 App 里真实存在的界面，不要拼未实现的功能。
+已生成 6 张，1320×2868（6.9″），在 `appstore/screenshots/`：
 
-## 3. 归档与上传（等你功能加完再执行）
+| 文件 | 画面 |
+|---|---|
+| `01-home-idle.png` | 首页未点燃 |
+| `02-history.png` | 回放记录（顶部打卡日历 + 记录列表） |
+| `03-playback.png` | 回放页（30:00 时间轴、含原声录音、倍率、查看打卡留念） |
+| `04-burning.png` | 燃烧中 |
+| `05-settings.png` | 燃烧设置（时长 + 配色） |
+| `06-checkin.png` | 结束打卡页 |
+
+- 只需 iPhone 一套（iPad 支持已砍掉）；6.5″ 可选，App Store Connect 会自动缩放。
+- 采集方式：iPhone 18 Pro Max 模拟器 + 临时 UI 测试工程（`/tmp/em-shots`，不在仓库内），状态栏固定 9:41，系统语言简体中文。
+- 截图里的历史记录是预置的演示数据（时长 30:00、含录音与一张打卡照片），界面与 App 完全一致，没有拼未实现的功能。
+
+## 3. 归档、导出与上传（已实测跑通到上传前）
 
 ```bash
 cd /Users/ola/drax-toolbox/enlightenme
@@ -94,32 +107,44 @@ xcodebuild archive \
   -project EnlightenMe.xcodeproj -scheme EnlightenMe -configuration Release \
   -destination 'generic/platform=iOS' \
   -archivePath build/EnlightenMe.xcarchive
+
+xcodebuild -exportArchive \
+  -archivePath build/EnlightenMe.xcarchive \
+  -exportOptionsPlist appstore/export-options.plist \
+  -exportPath build/export
 ```
 
-上传二选一：
+- 导出用手动签名：分发证书 `Apple Distribution: yong feng (YC9UFHH73D)`，App Store 描述文件 `Sound Candle App Store`（已通过 API 建好并装进本机，资源 ID `GJ35AR4N27`）。
+- 本机 Xcode 没有登录 Apple 账号，自动签名导出会报 `No Accounts`，所以固定用 `appstore/export-options.plist` 这份手动签名配置。
 
-1. Xcode → Window → Organizer → Distribute App → App Store Connect（最省事）。
-2. 复用探记那套已验证的凭据（`~/.config/tanji/asc.env` + `AuthKey_4C52J4ML4Q.p8`）：
-   ```bash
-   xcrun altool --upload-app -f <IPA> --api-key "$ASC_API_KEY" --api-issuer "$ASC_API_ISSUER" --p8-file-path "$ASC_PRIVATE_KEY_PATH"
-   ```
+上传（复用探记那套已验证的凭据）：
 
-版本号：Marketing Version `1.0.0`，Build Number 每次上传必须递增。
+```bash
+set -a; source ~/.config/tanji/asc.env; set +a
+xcrun altool --upload-app -f build/export/EnlightenMe.ipa --type ios \
+  --api-key "$ASC_API_KEY" --api-issuer "$ASC_API_ISSUER" --p8-file-path "$ASC_PRIVATE_KEY_PATH"
+```
+
+- 实测：App 记录还没建时上传会报 `Unable to find Apple ID for Bundle ID 'ord.enlightenme'`（错误码 19）。App 记录建好后重跑同一条命令即可。
+- 版本号：Marketing Version `1.0.0`，Build Number 每次上传必须递增（当前 `1`）。
 
 ## 4. 提交前自检
 
 - [x] 主屏图标名与 App Store 名称一致（已在工程加 `INFOPLIST_KEY_CFBundleDisplayName: 声波蜡烛`，并重新生成工程）
+- [x] 日期按中文渲染（工程加 `DEVELOPMENT_LANGUAGE: zh-Hans`；实测历史页显示「2026年12月6日 21:30」）
 - [ ] 提交前重新核对描述里的功能数字（配色数量、时长范围等可能随开发变化）
-- [ ] 权限描述与实际行为一致：`NSPhotoLibraryAddUsageDescription`（"保存打卡照片或视频到相册"）在代码里没有任何对应调用，删掉或接上存相册功能
-- [ ] 隐私政策里的联系邮箱已换成真实邮箱（当前是 `TODO@example.com` 占位）
+- [x] 权限描述与实际行为一致：相册权限键已删除，现在只声明麦克风、相机、运动三项
+- [x] 隐私政策里的联系邮箱已换成真实邮箱（`fengyong@ustc.edu`）
 - [ ] 隐私政策与 App 隐私问卷口径一致（未收集数据 / 无网络）
-- [ ] 截图不含未实现的功能
+- [x] 截图不含未实现的功能（6 张已生成并逐张核对）
 - [ ] 无后台模式：切后台录音会断流，若审核问起，按「翻面或切后台会暂停」如实说明
 
 ## 5. Apple 侧待办
 
-- [ ] 注册 Bundle ID `ord.enlightenme`（账号内查重已确认未占用）
+- [x] 注册 Bundle ID `ord.enlightenme`（已通过 API 注册，资源 ID `C7TP8FSLB5`，名称 Sound Candle）
 - [ ] 建 App 记录（名称 声波蜡烛 / SKU / zh-Hans / Bundle ID）
+  - 现有 API Key 没有 `apps` 的 CREATE 权限（实测 HTTP 403：`The resource 'apps' does not allow 'CREATE'`），必须在网页端手动建：
+  - App Store Connect → 我的 App → 左上「+」→ 新建 App → 平台 iOS → 名称「声波蜡烛」→ 主要语言「简体中文」→ Bundle ID 选 `ord.enlightenme` → SKU `sound-candle-001`
 - [ ] 定价设为免费
 - [ ] 填元数据、隐私政策 URL、支持 URL、年龄分级、App 隐私
 - [ ] 上传构建 → 先 TestFlight 自测 → 提交审核
