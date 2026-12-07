@@ -5,6 +5,13 @@ struct HistoryView: View {
 
     var body: some View {
         List {
+            Section {
+                CheckInCalendarView(sessions: viewModel.sessions)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+
             if viewModel.sessions.isEmpty {
                 ContentUnavailableView("暂无记录", systemImage: "flame.slash",
                                        description: Text("点燃一次蜡烛后即可在此回放。"))

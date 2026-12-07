@@ -11,6 +11,7 @@
 		0DEABFAB4ED4533EC1280F98 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 984A98108287BCD51BB664D6 /* HistoryView.swift */; };
 		12C59437CCF9DCF8A130E0E4 /* LevelMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 776AC49E52BDE3C2AAB18126 /* LevelMapper.swift */; };
 		15ED8EAD46133DC2D2BF54A4 /* CheckInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FC7A885D8C2F421D1313E94 /* CheckInView.swift */; };
+		215440BCDEC0F9C08CF8E56B /* CheckInCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17B94D697312EC90D2F8797F /* CheckInCalendarView.swift */; };
 		32F87F3C94C1AE303E8B5741 /* BurnSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C430545FE041E925968D6663 /* BurnSettingsView.swift */; };
 		3698BEFDACAA75B6FAAF1564 /* CandlePalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9624E41C1094953E68C58601 /* CandlePalette.swift */; };
 		3BB3EC1B3F63ED120C5E7D06 /* PlaybackEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C5B20534AAFF5939305E739 /* PlaybackEngine.swift */; };
@@ -34,6 +35,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		17B94D697312EC90D2F8797F /* CheckInCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInCalendarView.swift; sourceTree = "<group>"; };
 		1C5B20534AAFF5939305E739 /* PlaybackEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackEngine.swift; sourceTree = "<group>"; };
 		1FC7A885D8C2F421D1313E94 /* CheckInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInView.swift; sourceTree = "<group>"; };
 		2A096E40483A91038DC3E991 /* CandleViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CandleViewModel.swift; sourceTree = "<group>"; };
@@ -89,6 +91,7 @@
 				C430545FE041E925968D6663 /* BurnSettingsView.swift */,
 				C05FFEB6301A54871AF9441E /* CameraPicker.swift */,
 				7B9963A317DC811D2F3BC6B5 /* CandleView.swift */,
+				17B94D697312EC90D2F8797F /* CheckInCalendarView.swift */,
 				3C64F2410C6BDC70A23C528D /* CheckInDetailView.swift */,
 				1FC7A885D8C2F421D1313E94 /* CheckInView.swift */,
 				984A98108287BCD51BB664D6 /* HistoryView.swift */,
@@ -229,6 +232,7 @@
 				4735DDCAD4445C3493D55040 /* CandleSession.swift in Sources */,
 				EBB5E631C172A5C381DDEC8A /* CandleView.swift in Sources */,
 				F98F7BF64B2E37C06F0F9995 /* CandleViewModel.swift in Sources */,
+				215440BCDEC0F9C08CF8E56B /* CheckInCalendarView.swift in Sources */,
 				CFB41C6D622528A2D285CBCA /* CheckInDetailView.swift in Sources */,
 				C3522152A46020E082CC0383 /* CheckInMedia.swift in Sources */,
 				15ED8EAD46133DC2D2BF54A4 /* CheckInView.swift in Sources */,
