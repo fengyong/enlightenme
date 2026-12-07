@@ -28,6 +28,7 @@ struct CandleView: View {
 
     /// 火苗渐弱熄灭的时长（秒），调用方按它安排熄灭。
     static let flameFadeDuration: TimeInterval = 1.2
+    private static let recoveryDuration: TimeInterval = 1.6
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -57,6 +58,12 @@ struct CandleView: View {
                 TimelineView(.animation) { timeline in
                     Canvas { context, size in
                         drawScene(in: &context, size: size, t: timeline.date.timeIntervalSinceReferenceDate)
+                    }
+                    .onChange(of: timeline.date) { _, date in
+                        if let start = recoverStart,
+                           sceneTime(date.timeIntervalSinceReferenceDate) - start >= Self.recoveryDuration {
+                            recoverStart = nil
+                        }
                     }
                 }
             } else {
@@ -153,7 +160,7 @@ struct CandleView: View {
     private func maybeFall(_ newLevel: CGFloat) {
         guard isLit, !isPaused, !reduceMotion, fallStart == nil, newLevel > 0.72 else { return }
         let now = sceneNow()
-        if let recoverStart, now - recoverStart < 1.6 { return }
+        if let recoverStart, now - recoverStart < Self.recoveryDuration { return }
         guard now - lastFallTime > 15, Double.random(in: 0..<1) < 0.004 else { return }
         isFallen(now: now)
     }
