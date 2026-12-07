@@ -139,12 +139,27 @@ xcrun altool --upload-app -f build/export/EnlightenMe.ipa --type ios \
 - [x] 截图不含未实现的功能（6 张已生成并逐张核对）
 - [ ] 无后台模式：切后台录音会断流，若审核问起，按「翻面或切后台会暂停」如实说明
 
-## 5. Apple 侧待办
+## 5. Apple 侧状态（2026-12-07 已通过 API 填完大半）
 
-- [x] 注册 Bundle ID `ord.enlightenme`（已通过 API 注册，资源 ID `C7TP8FSLB5`，名称 Sound Candle）
-- [ ] 建 App 记录（名称 声波蜡烛 / SKU / zh-Hans / Bundle ID）
-  - 现有 API Key 没有 `apps` 的 CREATE 权限（实测 HTTP 403：`The resource 'apps' does not allow 'CREATE'`），必须在网页端手动建：
-  - App Store Connect → 我的 App → 左上「+」→ 新建 App → 平台 iOS → 名称「声波蜡烛」→ 主要语言「简体中文」→ Bundle ID 选 `ord.enlightenme` → SKU `sound-candle-001`
-- [ ] 定价设为免费
-- [ ] 填元数据、隐私政策 URL、支持 URL、年龄分级、App 隐私
-- [ ] 上传构建 → 先 TestFlight 自测 → 提交审核
+App 记录 ID `6844104067`，版本 `1.0.0`（ID `6d122232-1814-43ac-8188-9ad6986b26d0`），状态「准备提交」。
+
+已填好：
+
+- [x] App 记录：名称 声波蜡烛 / Bundle ID `ord.enlightenme` / SKU `sound-candle-001` / 简体中文（网页端建的，API Key 无 `apps` 的 CREATE 权限）
+- [x] 版本号改成 `1.0.0`（建档默认是 `1.0`，与工程 `MARKETING_VERSION` 不一致会挂不上构建）
+- [x] 版权：`2026 yong feng`
+- [x] 副标题：烛火随环境声摇曳的计时蜡烛
+- [x] 描述、关键词（43 字符）、支持 URL、隐私政策 URL
+- [x] 类别：主「生活」/ 副「工具」
+- [x] 年龄分级：全部选「无」，结果 4+
+- [x] 内容版权声明：不含第三方内容
+- [x] 定价：免费（价格点 0.0，基准地区美国）
+- [x] 截图：6 张 1320×2868，截图集类型 `APP_IPHONE_67`（ASC 的枚举里没有 6.9″，实测这个类型接受 1320×2868，全部 COMPLETE 无报错）
+
+还没填：
+
+- [ ] 审核备注 + 审核联系人：API 要求必填 `contactPhone`（格式 `+国家码 号码`），邮箱已填 `fengyong@ustc.edu`，电话待用户提供
+- [ ] App 隐私问卷：ASC 没有公开 API，必须在网页端点「未收集数据」
+- [ ] 上传构建：现有 IPA 是打卡日历功能之前的代码，需要重新归档导出后上传
+- [ ] GitHub Pages 未开启（实测两个页面 URL 都是 404）
+- [ ] TestFlight 真机自测 → 提交审核
