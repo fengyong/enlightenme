@@ -139,9 +139,9 @@ xcrun altool --upload-app -f build/export/EnlightenMe.ipa --type ios \
 - [x] 截图不含未实现的功能（6 张已生成并逐张核对）
 - [ ] 无后台模式：切后台录音会断流，若审核问起，按「翻面或切后台会暂停」如实说明
 
-## 5. Apple 侧状态（2026-12-07 已通过 API 填完大半）
+## 5. Apple 侧状态（2026-12-07 已提交审核）
 
-App 记录 ID `6844104067`，版本 `1.0.0`（ID `6d122232-1814-43ac-8188-9ad6986b26d0`），状态「准备提交」。
+App 记录 ID `6844104067`，版本 `1.0.0`（ID `6d122232-1814-43ac-8188-9ad6986b26d0`），状态「等待审核」（`WAITING_FOR_REVIEW`），发布方式「审核通过后手动发布」。
 
 已填好：
 
@@ -159,8 +159,10 @@ App 记录 ID `6844104067`，版本 `1.0.0`（ID `6d122232-1814-43ac-8188-9ad698
 还没填：
 
 - [x] 审核备注 + 审核联系人（邮箱 `fengyong@ustc.edu`，电话已填进 App Store Connect，不写进公开仓库）
-- [ ] App 隐私问卷：ASC 没有公开 API，必须在网页端点「未收集数据」
+- [x] App 隐私问卷：用户已在网页端答「未收集数据」（ASC 没有公开 API，`appDataUsages` / `appDataUsagesPublishState` 四个路径实测均 404）
 - [x] 上传构建：`1.0.0 (1)`（构建 ID `8443061b-fa67-48d8-8eb9-9fd226d8eb69`，对应提交 `cd4d5e6`），`processingState: VALID`，已声明「不使用加密」，已挂到版本 1.0.0 与内部测试组「内部测试」
 - [x] GitHub Pages 已开启（`main` 分支、`/ (root)`），隐私政策与支持页两个 URL 实测均返回 200
 - [x] TestFlight 真机自测：用户在 iPhone 15 Pro 测通（点燃 / 燃烧中改时长 / 打卡 / 回放 / 倍率 / 翻面暂停）
-- [ ] 提交审核：等 App 隐私问卷点完「未收集数据」后由 API 提交
+- [x] 提交审核：reviewSubmission `b05cdb55-56d4-474d-beef-dc402f9e7570`，提交时间 2026-12-07 15:51 UTC，状态 `WAITING_FOR_REVIEW`
+
+审核通过后需要手动点「发布此版本」（版本 `releaseType` 是 `AFTER_APPROVAL`）。
