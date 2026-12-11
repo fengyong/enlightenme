@@ -34,6 +34,12 @@
 
 > ⚠️ **签名不需要真机**：IDE 的「自动签名」需要连接设备才能生成 Profile，但**手动签名**完全不需要设备。
 > 本机没有真机，走下面的手动流程：
+>
+> 🚨 **本节的 `signingConfigs` 片段已被实测推翻（2026-12-12），别照抄。**
+> 正确做法见 `harmony/docs/appgallery-checklist.md` 第六节：DevEco 26.0 的 hvigor 要求
+> 口令是 IDE 加密过的十六进制串 + 私有 `material` 目录，命令行走不通；
+> 本仓库改用官方 `hap-sign-tool` 直接签（`harmony/tools/sign-release.sh`），已端到端验证。
+> 原片段的两处错：`"type": "store"` 应为 `"HarmonyOS"`；`material` 里必须补 `keyPassword`。
 
 **第 1 步 · 本地生成密钥库与 CSR**
 

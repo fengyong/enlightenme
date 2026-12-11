@@ -111,29 +111,56 @@ cd harmony
 | `mykey.p12` | 私钥库（ECC / NIST-P-256，SHA256withECDSA） | ✅ 已生成 |
 | `mykey.csr` | 证书签名请求，上传 AGC 换取 `.cer` | ✅ 已生成 |
 | `keystore-password.txt` | 密钥库口令 | ✅ 已生成 |
-| `mykey.cer` | AGC 下发的证书 | ⬜ 待你在 AGC 申请后下载 |
+| `mykey.cer` | AGC 下发的证书（**证书链**，叶证书+子CA+根CA） | ⬜ 待你在 AGC 申请后下载 |
 | `mykey.p7b` | AGC 下发的 Profile | ⬜ 待你在 AGC 申请后下载 |
 
-### 还需人工在 AGC 控制台完成（4 步，约 10 分钟）
+### 还需人工在 AGC 控制台完成（3 步，约 10 分钟）
 
 1. **证书、APP ID 和 Profile → 新建 APP ID**
    包名必须与 `bundleName` **完全一致**：`com.ord.enlightenme`（多一个字符都装不上）
 2. **新建证书**：上传 `harmony/signing/mykey.csr` → 下载 `mykey.cer`，放进 `harmony/signing/`
+   - ⚠️ AGC 下发的 `.cer` 是**证书链**（叶证书 + 子 CA + 根 CA），**不要自己拆成单张叶证书**——
+     只给单张会报 `Profile cert must a cert chain`。
 3. **新建 Profile**：选上面的 APP ID + 证书 → 下载 `mykey.p7b`，放进 `harmony/signing/`
-4. **出包**：
+
+然后出包：
 
 ```bash
 cd harmony
 ./tools/sign-release.sh
 ```
 
-脚本会临时把 `signingConfigs` 写进 `build-profile.json5`、构建后自动还原，
-**口令不会进版本库**（`git status` 始终干净）。
-
 产物：
 
-- `entry/build/default/outputs/default/entry-default-signed.hap`（已签名 HAP）
-- `<project>/build/outputs/default/entry-default.app`（已签名 APP 包，上传应用市场用）
+- `entry/build/default/outputs/default/entry-default-signed.hap`（已签名 HAP，本地安装用）
+- `build/outputs/default/harmony-default-signed.app`（已签名 APP 包，**上传应用市场用这个**）
+
+### ⚠️ 任务书里的签名模板是错的（已实测修正）
+
+`harmony/docs/tasks/12-compliance-polish.md` A4 节给的 `signingConfigs` 片段有两处错，
+直接照抄会在 `hvigorw` 阶段报 schema 错误：
+
+| 任务书写的 | 实际要求 | 报错 |
+|---|---|---|
+| `"type": "store"` | 只能是 `"HarmonyOS"` 或 `"OpenHarmony"` | `must be equal to one of the allowed values` |
+| 只有 `storePassword` | `material` 还必须包含 `keyPassword` | `must have required property 'keyPassword'` |
+
+**但更关键的是：DevEco 26.0 的 hvigor 根本不吃明文口令。**
+它把 `build-profile.json5` 里的 `storePassword` 当作「IDE 加密过的十六进制串」，
+用 DevEco 私有的 `material/{fd,ac,ce}` 目录解密；命令行拿不到那个目录，
+实测报 `ENOENT: no such file or directory, stat '.../material'`。
+另外它还要求口令**长度 ≥ 32 且为偶数**——那是在校验加密串的长度，不是你的口令长度。
+
+**因此本仓库改用官方 `hap-sign-tool` 直接签**（明文口令即可），`tools/sign-release.sh` 就是这么做的：
+
+```
+hvigorw assembleHap（未签名 Release HAP）
+  → hap-sign-tool sign-app -mode localSign … -signCode 1
+  → 把签好的 HAP 换回 .app 包里
+```
+
+这条链路**已端到端验证**（`tools/selftest-signing.sh`：自建 CA → 应用证书 → Profile → 签名 → 装进模拟器跑通），
+脚本还会在最后核对 `git diff harmony/build-profile.json5` 为空——**口令与私钥永远不进版本库**。
 
 ### Release 构建已验证
 
@@ -184,7 +211,8 @@ grep -rnE "https?://" entry/src/main/ets | grep -v "privacy-policy" || echo "OK 
 
 ## 八、商店素材
 
-`harmony/store-screenshots/`（1080×1920，模拟器 1280×2832 裁切，无水印无外框）：
+`harmony/store-screenshots/`（1080×1920）：模拟器原图 1280×2832 **等比缩放**到 1080×1920，
+左右补黑边（App 本身是纯黑底，补边看不出来），无水印、无外框、无其它平台标识。
 
 | 文件 | 内容 |
 |---|---|

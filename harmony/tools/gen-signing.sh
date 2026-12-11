@@ -21,7 +21,10 @@ SIGN_DIR="$HERE/signing"
 JAVA="/Applications/DevEco-Studio.app/Contents/jbr/Contents/Home/bin/java"
 SIGN_TOOL="/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/lib/hap-sign-tool.jar"
 KEY_ALIAS="enlightenme"
-SUBJECT="C=CN,O=Personal,OU=Personal,CN=ord"
+# CSR 的 subject。**建议改成与你在华为开发者联盟实名认证一致的信息**，
+# 否则 AGC 签发的证书主体名可能与你的开发者主体对不上。
+# 用法：CSR_SUBJECT="C=CN,O=你的组织,OU=你的部门,CN=你的姓名" ./tools/gen-signing.sh
+SUBJECT="${CSR_SUBJECT:-C=CN,O=Personal,OU=Personal,CN=ord}"
 
 if [ ! -f "$SIGN_TOOL" ]; then
   echo "❌ 找不到签名工具：$SIGN_TOOL"
@@ -71,10 +74,18 @@ echo "✅ 完成。产物："
 ls -l "$SIGN_DIR"
 echo
 echo "下一步（需要你的华为开发者账号，我做不了）："
-echo "  1. AGC 控制台 → 证书、APP ID 和 Profile → 新建 APP ID：$SUBJECT 的包名 com.ord.enlightenme"
-echo "  2) 新建证书：上传 signing/mykey.csr → 下载 mykey.cer，放到 signing/ 下"
-echo "  3) 新建 Profile：选上面的 APP ID + 证书 → 下载 mykey.p7b，放到 signing/ 下"
-echo "  4. cd harmony && ./tools/sign-release.sh   ← 出已签名的 Release 包"
+echo "  1. AGC 控制台 → 证书、APP ID 和 Profile → 新建 APP ID"
+echo "     包名必须逐字为 com.ord.enlightenme（多一个字符都装不上）"
+echo "  2. 新建证书：上传 signing/mykey.csr → 下载 mykey.cer，放到 signing/ 下"
+echo "     注意：AGC 下发的 .cer 是**证书链**（叶证书+子CA+根CA），不要自己拆成单张"
+echo "  3. 新建 Profile：选上面的 APP ID + 证书 → 下载 mykey.p7b，放到 signing/ 下"
+echo "  4. cd harmony && ./tools/sign-release.sh   ← 出已签名的 Release .hap + .app"
+echo
+echo "当前 CSR 的 subject：$SUBJECT"
+if [ "$SUBJECT" = "C=CN,O=Personal,OU=Personal,CN=ord" ]; then
+  echo "  ⚠️ 这是占位 subject。若 AGC 对证书主体名有要求，"
+  echo "     请删掉 mykey.p12 与 mykey.csr，用 CSR_SUBJECT 环境变量带上你的真实信息重新生成。"
+fi
 echo
 echo "⚠️  请把整个 signing/ 目录（含 mykey.p12 与 keystore-password.txt）离线备份一份。"
 echo "    私钥一旦丢失，后续版本更新无法用同一证书签名。"
