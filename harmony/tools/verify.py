@@ -55,7 +55,8 @@ TITLES = {
 FAIL_TITLES = {"G5": "权限集合不符合契约"}
 EXPECTED_PERMISSIONS = ["ohos.permission.MICROPHONE", "ohos.permission.ACCELEROMETER"]
 NET_PATTERNS = [("http:// 或 https://", r"https?://"), ("fetch(", r"\bfetch\s*\("),
-                ("@ohos.net.http", r"@ohos\.net\.http"), ("createHttp()", r"\bcreateHttp\s*\(")]
+                ("@ohos.net.http", r"@ohos\.net\.http"), ("createHttp()", r"\bcreateHttp\s*\("),
+                ("axios", r"\baxios\b")]
 PLATFORM_PATTERNS = [("iOS", r"\biOS\b"), ("iPhone", r"\biPhone\b"), ("App Store", r"App Store"),
                      ("Apple", r"\bApple\b"), ("Android", r"\bAndroid\b"), ("安卓", "安卓")]
 DIRTY_PATTERNS = [("ord暂停", "ord暂停"), ("吾乃贤者", "吾乃贤者")]
@@ -147,8 +148,11 @@ def check_g2() -> Result:
     return bad("G2", f"dependencies == {json_text(deps)}", "dependencies == {}",
                f"{rel}:{find_line(rel, 'dependencies')}")
 def check_g3() -> Result:
-    hits = scan_hits(NET_PATTERNS, skip=lambda line: "privacy-policy.html" in line)
-    return verdict("G3", hits, "无 http/https/fetch/@ohos.net.http/createHttp()",
+    hits: list[tuple[str, int, str]] = []
+    for path, number, line in iter_lines():
+        clean = re.sub(r"https?://[^\s'\"]*privacy-policy\.html[^\s'\"]*", "", line)
+        hits += [(path, number, label) for label, pattern in NET_PATTERNS if re.search(pattern, clean)]
+    return verdict("G3", hits, "无 http/https/fetch/@ohos.net.http/createHttp()/axios",
                    "实际：未发现网络调用")
 def check_g4() -> Result:
     hits = scan_hits([("any / as any", r"\bany\b|\bas\s+any\b")])
@@ -185,7 +189,7 @@ def check_g6() -> Result:
     return verdict("G6", scan_hits(PLATFORM_PATTERNS), "无其它平台名（注释与 docs 除外）",
                    "实际：未发现其它平台名")
 def check_g7() -> Result:
-    return verdict("G7", scan_hits(DIRTY_PATTERNS), "无 ord暂停 / 吾乃贤者", "实际：未发现脏文案")
+    return verdict("G7", scan_hits(DIRTY_PATTERNS, raw=True), "无 ord暂停 / 吾乃贤者", "实际：未发现脏文案")
 def unmatched_pairs(on_pattern: str, off_pattern: str) -> list[tuple[str, int]]:
     stacks: dict[str, list[int]] = {}
     for path, number, line in iter_lines():
@@ -232,7 +236,8 @@ def w1_keywords(section: str) -> list[str]:
         elif re.fullmatch(r"[\w./-]+\.ets", clean): words.append(Path(clean).stem)
     return list(dict.fromkeys(words))
 def check_w1() -> Result:
-    code_text = "\n".join(strip_comments(path.read_text(encoding="utf-8")) for path in scan_paths())
+    code_text = "\n".join(strip_comments(path.read_text(encoding="utf-8"))
+                          for path in sorted((ROOT / ETS).rglob("*.ets")))
     summaries: list[str] = []
     missing: list[str] = []
     for task_path in sorted((HARMONY / "docs/tasks").glob("*.md")):
@@ -252,7 +257,7 @@ def check_w2() -> Result:
     accepted: list[tuple[str, int]] = []
     for path, number, line in iter_lines(raw=True):
         if "TODO(待确认)" in line:
-            accepted.append((path, number)); continue
+            accepted.append((path, number)); line = line.replace("TODO(待确认)", "")
         if any(re.search(pattern, line) for pattern in PLACEHOLDER_PATTERNS):
             hits.append((path, number, "占位实现"))
     accepted_text = "；".join(f"{path}:{n}" for path, n in accepted) or "无"
@@ -341,16 +346,17 @@ CHECKS = [check_g1, check_g2, check_g3, check_g4, check_g5, check_g6, check_g7, 
 def title_for(code: str, status: str) -> str:
     return FAIL_TITLES.get(code, TITLES.get(code, code)) if status == "FAIL" else TITLES.get(code, code)
 def emit(results: list[Result], quiet: bool) -> None:
-    print("声波蜡烛 · 鸿蒙版验收自检")
-    print(SEP)
+    if not quiet:
+        print("声波蜡烛 · 鸿蒙版验收自检"); print(SEP)
     for item in results:
         if quiet and item.status != "FAIL": continue
         print(f"[{item.status}] {item.code}  {title_for(item.code, item.status)}")
         for detail in item.details: print(f"          {detail}")
-    print(SEP)
-    passed = sum(item.status == "PASS" for item in results)
-    failed = sum(item.status == "FAIL" for item in results)
-    print(f"结果：{passed} 项通过，{failed} 项失败")
+    if not quiet:
+        print(SEP)
+        passed = sum(item.status == "PASS" for item in results)
+        failed = sum(item.status == "FAIL" for item in results)
+        print(f"结果：{passed} 项通过，{failed} 项失败")
 def main() -> int:
     parser = argparse.ArgumentParser(description="声波蜡烛鸿蒙版验收自检")
     parser.add_argument("--quiet", action="store_true", help="只输出失败项")
@@ -361,8 +367,11 @@ def main() -> int:
         try:
             results.append(check())
         except Exception as exc:
-            results.append(result(code, "FAIL", f"实际：{type(exc).__name__}: {exc}",
-                                  "期望：检查正常完成", "位置：harmony/tools/verify.py:1"))
+            message = str(exc)
+            found = re.search(r"(harmony/[^:\s]+):(\d+):(\d+)", message)
+            location = f"{found.group(1)}:{found.group(2)}" if found else "harmony/tools/verify.py:1"
+            results.append(result(code, "FAIL", f"实际：{type(exc).__name__}: {message}",
+                                  "期望：检查正常完成", f"位置：{location}"))
     emit(results, args.quiet)
     return 1 if any(item.status == "FAIL" for item in results) else 0
 if __name__ == "__main__":
