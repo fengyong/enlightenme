@@ -155,7 +155,9 @@ def check_g2() -> Result:
 def check_g3() -> Result:
     hits: list[tuple[str, int, str]] = []
     for path, number, line in iter_lines():
-        clean = re.sub(r"https?://[^\s'\"]*privacy-policy\.html[^\s'\"]*", "", line)
+        # 隐私政策页面的外链是唯一的 http(s) 出现位置（交给系统浏览器打开，不是 App 自己发请求），
+        # 放行一切路径里含 privacy-policy 的 html 链接。
+        clean = re.sub(r"https?://[^\s'\"]*privacy-policy[^\s'\"]*\.html[^\s'\"]*", "", line)
         hits += [(path, number, label) for label, pattern in NET_PATTERNS if re.search(pattern, clean)]
     return verdict("G3", hits, "无 http/https/fetch/@ohos.net.http/createHttp()/axios",
                    "实际：未发现网络调用")

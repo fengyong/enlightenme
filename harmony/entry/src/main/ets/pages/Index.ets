@@ -29,6 +29,8 @@ struct Index {
   @State private isFlameDying: boolean = false;
   /** 底部控件区实测高度，蜡烛据此落在控件之上。 */
   @State private controlHeight: number = 190;
+  /** 火苗渐弱熄灭的定时器句柄，页面销毁时要清掉。 */
+  private flameFadeTimer: number = -1;
 
   aboutToAppear(): void {
     // 把 ViewModel 放进 AppStorage，设置页与首页共用同一个实例。
@@ -44,6 +46,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.clearFlameFadeTimer();
     this.vm.dispose();
   }
 
@@ -125,10 +128,20 @@ struct Index {
       return;
     }
     this.isFlameDying = true;
-    setTimeout(() => {
+    this.clearFlameFadeTimer();
+    this.flameFadeTimer = setTimeout(() => {
+      this.flameFadeTimer = -1;
       this.isFlameDying = false;
       this.vm.extinguish();
     }, FLAME_FADE_MS);
+  }
+
+  /** 清掉火苗渐弱定时器（页面销毁时必须调用，否则会打到已释放的 ViewModel）。 */
+  private clearFlameFadeTimer(): void {
+    if (this.flameFadeTimer >= 0) {
+      clearTimeout(this.flameFadeTimer);
+      this.flameFadeTimer = -1;
+    }
   }
 
   /** 点蜡身：暂停 / 继续。翻面朝下时暂停交给姿态接管，点击不覆盖它。 */

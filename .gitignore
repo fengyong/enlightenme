@@ -33,6 +33,7 @@ harmony/.preview/
 harmony/oh_modules/
 harmony/local.properties
 harmony/.deveco/
+harmony/signing/
 *.cer
 *.p7b
 *.csr

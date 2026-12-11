@@ -293,7 +293,7 @@ struct History {
             .swipeAction({
               end: {
                 builder: () => {
-                  this.deleteSwipeItem()
+                  this.deleteSwipeItem(item)
                 },
                 actionAreaDistance: 72,
                 onAction: () => {
@@ -449,12 +449,17 @@ struct History {
 
   /** 左滑删除时露出的按钮。 */
   @Builder
-  deleteSwipeItem() {
+  deleteSwipeItem(item: CandleSession) {
     Column({ space: 4 }) {
       Text('删除')
         .fontSize(14)
         .fontWeight(FontWeight.Medium)
         .fontColor('#FFFFFF')
+        // 滑出来的按钮必须能点：只看 swipeAction 的 onAction 不够，
+        // 用户习惯是「点那个红色的删除」。
+        .onClick(() => {
+          this.confirmDelete(item);
+        })
     }
     .width(72)
     .height('100%')

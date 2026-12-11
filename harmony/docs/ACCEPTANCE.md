@@ -168,9 +168,13 @@ git status --porcelain
 
 ### 任务 12 · 合规打磨
 
-- [ ] `docs/feasibility.md` 第二节的每一项都有对应处理
-- [ ] 输出《上架自检对照表》
-- [ ] Release 包构建成功且可安装
+- [x] `docs/feasibility.md` 第二节的每一项都有对应处理 → 见 `docs/appgallery-checklist.md` §一总表
+- [x] 输出《上架自检对照表》→ `docs/appgallery-checklist.md`
+- [x] Release 包构建成功且可安装 → 未签名 Release 包已产出（`debug:false` / `buildMode:release`）；
+      **已签名包待 AGC 下发 `.cer` + `.p7b` 后由 `tools/sign-release.sh` 出**（签名不需要真机）
+
+> 任务 12 的模拟器回归记录见 `docs/L2-TASK12.md`（全新安装 18 步全通）。
+> 商店截图素材在 `harmony/store-screenshots/`（6 张 1080×1920）。
 
 ---
 

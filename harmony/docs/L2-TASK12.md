@@ -1,0 +1,103 @@
+# 任务 12 · 模拟器 L2 走查记录（合规回归 + 全流程取证）
+
+**走查时间**：2026-12-12 01:26 ~ 01:36
+**设备**：DevEco Studio 26.0 内置模拟器 `Mate 90 Pro`（HarmonyOS 7.0.0 / API 26.0.1，arm64，1280×2832，4GB）
+**包**：任务 12 修改后的 `entry-default-unsigned.hap`（全新安装）
+
+> 本文只记录**任务 12 这次改动之后**的回归结果。任务 11 的 16 项基础验收见 `L2-VERIFY.md`。
+
+---
+
+## 一、任务 12 的改动清单与对应验证
+
+| # | 改动 | 验证方式 | 结果 |
+|---|---|---|---|
+| 1 | 隐私弹窗链接改指鸿蒙专用政策页 | 全新安装 → 首启 → 点「完整隐私政策」 | ✅ 页面 HTTP 200，文案与弹窗逐条对齐 |
+| 2 | 隐私弹窗相机文案补充「不申请相机权限」 | 截图 | ✅ 见 §2 首启截图 |
+| 3 | 火苗渐弱 `setTimeout` 页面销毁时清理 | 代码走查 + 全流程无异常 | ✅ |
+| 4 | 左滑露出的「删除」按钮加 `.onClick` | 左滑 → 点删除 → 二次确认 → 删除 | ✅ 修复前点按钮无反应（已记为缺陷） |
+| 5 | 文字对比度检查脚本化 | `python3 harmony/tools/check-contrast.py` | ✅ 18 组配对全过 |
+| 6 | 离线签名链路 | `./tools/gen-signing.sh` + `./tools/sign-release.sh` 前置校验 | ✅ 密钥库+CSR 已生成；签名需 AGC 的 `.cer`/`.p7b` |
+
+---
+
+## 二、首启隐私弹窗
+
+- 全新安装 → 冷启动 → **立即弹出**「隐私政策」自绘弹窗（不等用户任何操作）
+- 「同意并继续」/「不同意」两条路径都在
+- **点「不同意」→ 弹窗消失，首页可正常浏览**（倒计时 30:00、设置/记录按钮可点）
+- **强制停止并重启 App → 不再弹窗**（`privacyAsked` 与 `privacyAccepted` 分开存的效果）
+- 同意前不申请任何权限：点「不同意」后点「点燃蜡烛」，系统不弹麦克风授权框
+
+> 依据：`Index.ets:61-75`（`showPrivacyGate = !accepted && !asked`）、
+> `PrivacyStore.ets:54-77`（accept / decline 分开写两个标记）、
+> `CandleViewModel.ets:126-138`（未同意直接 return，不申请权限）。
+
+---
+
+## 三、全流程 18 步走查（全新安装）
+
+| # | 步骤 | 结果 | 证据 |
+|---|---|---|---|
+| 1 | 卸载重装 → 冷启动 | ✅ | 首启即弹隐私窗 |
+| 2 | 点「同意并继续」 | ✅ | 进入首页，30:00 |
+| 3 | 点「点燃蜡烛」 | ✅ | **系统麦克风授权框弹出**，且弹框里显示的就是 `module.json5` 里的 reason 文案「用于感知环境音量以驱动烛火，并录制燃烧过程的声音。」 |
+| 4 | 点「允许」 | ✅ | 进入燃烧态，倒计时 29:56 |
+| 5 | 烛火渲染 | ✅ | 三层火焰 + 蓝色焰心底 + 蜡泪 + 烛台金边 + 暖光晕，实时动画 |
+| 6 | 抓 12 帧连续截图 | ✅ | 火焰形状逐帧变化，证明是实时绘制而非贴图 |
+| 7 | 点「设置」 | ✅ | 时长卡片 + 4 套迷你蜡烛 |
+| 8 | 切「桑葚紫」 | ✅ | 蜡体变色，火焰与光晕仍是暖色 |
+| 9 | 点「完成」返回 | ✅ | **倒计时从 29:56 继续走到 29:34**（走了 22 秒真实时间）→ 证明 `Index.aboutToDisappear()` 没有在 `router.pushUrl` 时被触发，**返回后麦克风与倒计时都还在正常工作** |
+| 10 | 点「熄灭」 | ✅ | 自动跳转打卡页 |
+| 11 | 点「拍照」 | ✅ 降级 | 模拟器无相机应用，8 秒后提示「系统相机启动较慢；若长时间无响应，可返回后重试」，**只提示不打断** |
+| 12 | 点「跳过」 | ✅ | 回到首页，复位 30:00 |
+| 13 | 点「记录」 | ✅ | 历史页，日历**周日开头**，2026-12-01 落在「二」列（周二），12 日高亮 |
+| 14 | 点会话行 → 回放页 | ✅ | 00:00 / 00:35、「含原声录音」、倍率 1/2/4/10×、🔊 静音 |
+| 15 | 点「播放」 | ✅ | AVPlayer 状态机实证：`initialized → prepared → playing → paused`（hilog） |
+| 16 | 切 4× | ✅ | 3 秒走到 00:18（≈4×） |
+| 17 | 左滑 → 点「删除」 | ✅ | 二次确认弹窗「删除这条记录？」→ 确认后列表清空、`candle_sessions.json` 变成 `[]`、`Recordings/` 下 1.1MB 的 `.wav` 被删除、空状态显示「暂无记录」 |
+| 18 | 底部按钮避让导航条 | ✅ | 「点燃蜡烛」「暂停/熄灭」底边 y=2692，系统导航条从 y≈2778 开始，**无遮挡** |
+
+---
+
+## 四、素材产出
+
+- **全流程视频**：`harmony/docs/assets/l2-task12-flow.mp4`（由 32 张 1280×2832 截图按时间轴合成，720×1593 / 12fps）
+- **商店截图**：`harmony/store-screenshots/` 6 张 1080×1920 JPEG
+
+---
+
+## 五、本次仍未闭环的项（需真机 / 云调试）
+
+| 项 | 原因 | 建议 |
+|---|---|---|
+| 相机拍照 / 录像 / 回显 | 模拟器镜像未内置相机应用（`bm dump -a` 无 camera 条目） | AGC 云调试真机，每日 24h 免费额度 |
+| 真实麦克风出声、音量条随环境声变化 | 模拟器无音频输入/输出链路 | 同上；AVPlayer 已由状态机日志证实真的在解码播放 |
+| 加速度计翻面自动暂停 / 翻回自动继续 | 模拟器虚拟传感器阈值与真机不同，CLI 也无传感器注入能力（`Emulator -h` 无 sensor 相关参数） | 真机标定 z 轴阈值；代码阈值 `z < -6.5` / `z > -4.0` |
+| 「燃尽打卡」的完整自动触发 | 最短可选时长 5 分钟，本次用「熄灭」走到打卡页 | 真机回归时设 5 分钟让它自然燃尽 |
+
+> 模拟器 CLI 不支持注入传感器数据（`Emulator -h` 中无 sensor/gyro/accel 参数），
+> 设备端也没有 `screenrecord` 可用，故本次「录屏」以截图序列合成 MP4 的形式交付。
+
+---
+
+## 六、复现命令
+
+```bash
+HDC=/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc
+T=127.0.0.1:5555
+cd harmony
+./tools/build.sh
+$HDC -t $T uninstall com.ord.enlightenme
+$HDC -t $T install -r entry/build/default/outputs/default/entry-default-unsigned.hap
+$HDC -t $T shell aa start -a EntryAbility -b com.ord.enlightenme
+
+# 截图
+$HDC -t $T shell "snapshot_display -f /data/local/tmp/s.jpeg"
+$HDC -t $T file recv /data/local/tmp/s.jpeg /tmp/s.png
+
+# 控件树 / 点击
+/Applications/DevEco-Studio.app/Contents/tools/emulator/Emulator -instance "Mate 90 Pro" -uiLayout
+$HDC -t $T shell "uitest uiInput click 640 2149"     # 比 Emulator -click 可靠
+$HDC -t $T shell "uinput -M -g 1100 1410 650 1410 600"  # 左滑（必须用平滑拖拽）
+```
