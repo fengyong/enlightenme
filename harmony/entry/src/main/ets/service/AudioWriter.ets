@@ -18,16 +18,21 @@ export class AudioWriter {
   private sampleRate: number = 16000;
 
   /** 开始写一个新文件（会覆盖同名文件）。 */
-  async start(path: string, sampleRate: number): Promise<void> {
-    await this.stop();
+  start(path: string, sampleRate: number): void {
+    this.stop();
     this.sampleRate = sampleRate;
     this.dataBytes = 0;
     this.pending = [];
-    const file: fs.File = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
-    this.fd = file.fd;
-    // 先写占位头，结束时再回写真实长度
-    const header: ArrayBuffer = AudioWriter.buildWavHeader(0, sampleRate);
-    fs.writeSync(this.fd, header);
+    try {
+      const file: fs.File = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE | fs.OpenMode.TRUNC);
+      this.fd = file.fd;
+      // 先写占位头，结束时再回写真实长度
+      const header: ArrayBuffer = AudioWriter.buildWavHeader(0, sampleRate);
+      fs.writeSync(this.fd, header);
+    } catch (error) {
+      console.error(`创建 WAV 文件失败：${(error as Error).message}`);
+      this.fd = -1;
+    }
   }
 
   /**
@@ -50,7 +55,7 @@ export class AudioWriter {
    * 结束写入：刷新剩余数据，回写真实长度的 WAV 头，关闭文件。
    * 返回写入的 PCM 字节数（0 表示没有录到内容）。
    */
-  async finish(): Promise<number> {
+  finish(): number {
     if (this.flushTimer >= 0) {
       clearTimeout(this.flushTimer);
       this.flushTimer = -1;
@@ -75,7 +80,7 @@ export class AudioWriter {
   }
 
   /** 丢弃当前文件（不写头）。 */
-  async stop(): Promise<void> {
+  stop(): void {
     if (this.flushTimer >= 0) {
       clearTimeout(this.flushTimer);
       this.flushTimer = -1;

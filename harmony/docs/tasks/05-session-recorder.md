@@ -17,7 +17,7 @@
   - 记录 `paletteID`
 - `write(pcm)`：把 PCM 交给 `AudioWriter.write(pcm)`（异步批量落盘）
 - `sample(level, timeMs)`：
-  - `value = clamp(round(level * 255), 0, 255)`
+  - `value = clamp(floor(level * 255), 0, 255)`——**截断取整**，与 iOS 的 `UInt8(min(255, max(0, level * 255)))` 完全一致（差值 ≤1/255，肉眼不可见，但保持逐值可对照）
   - 第一个采样点记录 `origin = timeMs`
   - `active = timeMs - origin - accumulatedPause`（毫秒）
   - 追加 `{time: active, value}`
@@ -27,8 +27,8 @@
 - `finish(): CandleSession`：
   - `levels = resample(samples)`（见下）
   - `envelopeDuration = levels.length / 25`
-  - `audioDuration = await audioWriter.finish()` 换算成秒 → **注意 finish 是异步**：
-    - 若 `finish()` 必须同步返回，就把 `audioWriter.finish()` 改为同步版本，或把 `SessionRecorder.finish()` 设计成 `async finish(): Promise<CandleSession>`（**契约里是同步**，若必须改成 async 请在交付说明里提出并同步修改 CONTRACT.md）
+  - `audioDuration`：`AudioWriter.finish()` 已改为**同步**返回写入的 PCM 字节数，
+    换算成秒用 `bytes / (采样率 × 2)`（16bit 单声道），因此 `SessionRecorder.finish()` 保持**同步**返回，与契约一致
   - 录音时长为 0 → 删除文件，`audioFileName` 置 undefined
   - 返回 `CandleSession { id, createdAt: Date.now(), duration: max(envelopeDuration, audioDuration), sampleRate: 25, levels, audioFileName, paletteID }`
 
