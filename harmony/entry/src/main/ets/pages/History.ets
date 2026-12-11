@@ -385,7 +385,8 @@ struct History {
   @Builder
   dayCell(cell: CalendarCell) {
     Column({ space: 2 }) {
-      Text(`${cell.day}`)
+      // 空位（当月 1 号之前的空星期、月末补位）不显示数字。
+      Text(cell.day === 0 ? '' : `${cell.day}`)
         .fontSize(13)
         .fontWeight(cell.isToday ? FontWeight.Bold : FontWeight.Normal)
         .fontColor(this.dayTextColor(cell))

@@ -171,7 +171,10 @@ struct Index {
   // MARK: - 视图
 
   build() {
-    Stack() {
+    // alignContent: Bottom —— 底部控件区贴到屏幕底边。
+    // 注意：ArkUI 里给子节点加 .align() 只会对齐它自己的子组件，
+    // 想在 Stack 里定位必须靠 Stack 的 alignContent 或 position。
+    Stack({ alignContent: Alignment.Bottom }) {
       // 底层：铺满的烛火画面
       CandleCanvas({
         level: this.vm.level,
@@ -192,7 +195,7 @@ struct Index {
         .width('100%')
         .height('100%')
 
-      // 右上角入口
+      // 右上角入口：整行铺满再右对齐，按钮才不会被挤出屏幕
       Row({ space: 8 }) {
         this.topButton('设置', () => {
           this.openSettings();
@@ -201,7 +204,10 @@ struct Index {
           this.openHistory();
         })
       }
-      .position({ x: '88%', y: 28 })
+      .width('100%')
+      .justifyContent(FlexAlign.End)
+      .padding({ right: 16 })
+      .position({ x: 0, y: 28 })
       .zIndex(2)
 
       // 底部控件区
@@ -213,8 +219,6 @@ struct Index {
       .width('100%')
       .justifyContent(FlexAlign.End)
       .padding({ left: 20, right: 20, bottom: 12 })
-      // Stack 的子组件默认居中，这里显式贴到屏幕底部。
-      .align(Alignment.Bottom)
       .onAreaChange((_old: Area, area: Area) => {
         this.controlHeight = Number(area.height);
       })
@@ -294,11 +298,13 @@ struct Index {
         .fontWeight(FontWeight.Normal)
         .fontFamily('HarmonyOS Sans Mono')
         .fontColor('#FF9500')
-      // 文案为空时保留高度，避免暂停/继续时蜡烛跳位
+      // 文案为空时保留高度，避免暂停/继续时蜡烛跳位。
+      // 高度必须容得下 12号字的行高，否则文字会被下面的按钮压掉半截。
       Text(this.statusCaption())
         .fontSize(12)
         .fontColor('#FF9500')
-        .height(16)
+        .height(20)
+        .lineHeight(20)
     }
     .width('100%')
   }

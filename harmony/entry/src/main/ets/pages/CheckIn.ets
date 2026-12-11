@@ -7,6 +7,9 @@ import { CandleViewModel } from '../viewmodel/CandleViewModel';
 
 const VM_KEY: string = 'candleVm';
 
+/** 系统相机迟迟不接管界面时给出提示的等待时长（毫秒）。 */
+const PICKER_HINT_MS: number = 8000;
+
 /**
  * 打卡页：为这一刻留念。
  *
@@ -67,18 +70,32 @@ struct CheckIn {
 
   /** 调起系统相机。 */
   private async openPicker(mediaType: cameraPicker.PickerMediaType): Promise<void> {
+    let context: common.UIAbilityContext | undefined = undefined;
     try {
       const hostContext = this.getUIContext().getHostContext();
       if (!hostContext) {
         this.toast('无法获取宿主上下文');
         return;
       }
-      const context: common.UIAbilityContext = hostContext as common.UIAbilityContext;
-      const profile: cameraPicker.PickerProfile = {
-        cameraPosition: camera.CameraPosition.CAMERA_POSITION_BACK
-      };
+      context = hostContext as common.UIAbilityContext;
+    } catch (error) {
+      console.error(`获取宿主上下文失败：${(error as Error).message}`);
+      this.toast('无法获取宿主上下文');
+      return;
+    }
+
+    const profile: cameraPicker.PickerProfile = {
+      cameraPosition: camera.CameraPosition.CAMERA_POSITION_BACK
+    };
+    // 有些设备（尤其是没有相机应用的模拟器镜像）调起系统相机会一直没反应。
+    // 这里只给提示、**不**打断已经开始的调用——否则用户认真拍照久了会被强行取消。
+    const hint: number = setTimeout(() => {
+      this.toast('系统相机启动较慢；若长时间无响应，可返回后重试');
+    }, PICKER_HINT_MS);
+    try {
       const result: cameraPicker.PickerResult =
         await cameraPicker.pick(context, [mediaType], profile);
+      clearTimeout(hint);
       if (result.resultCode !== 0 || !result.resultUri) {
         // 用户取消或系统相机没有返回结果：静默回到未拍摄状态。
         return;
@@ -87,6 +104,7 @@ struct CheckIn {
       this.previewKind = mediaType === cameraPicker.PickerMediaType.VIDEO ? 'video' : 'photo';
       this.hasPreview = true;
     } catch (error) {
+      clearTimeout(hint);
       const err: BusinessError = error as BusinessError;
       console.error(`调用系统相机失败：${err.code} ${err.message}`);
       if (!this.isUserCancel(err)) {

@@ -129,7 +129,10 @@ struct Playback {
   // MARK: - 视图
 
   build() {
-    Stack() {
+    // alignContent: Bottom —— 底部控件区贴到屏幕底边。
+    // 注意：ArkUI 里给子节点加 .align() 只会对齐它自己的子组件，
+    // 想在 Stack 里定位必须靠 Stack 的 alignContent 或 position。
+    Stack({ alignContent: Alignment.Bottom }) {
       // 底层：铺满的烛火画面
       CandleCanvas({
         level: this.engine.level,
@@ -149,8 +152,7 @@ struct Playback {
         .padding({ left: 12, right: 12, top: 6, bottom: 6 })
         .backgroundColor('rgba(255,255,255,0.16)')
         .borderRadius(16)
-        .align(Alignment.TopStart)
-        .margin({ left: 16, top: 28 })
+        .position({ x: 16, y: 28 })
         .zIndex(2)
         .onClick(() => {
           router.back();
@@ -172,7 +174,8 @@ struct Playback {
             })
         }
         .width('100%')
-        .align(Alignment.Center)
+        .height('100%')
+        .justifyContent(FlexAlign.Center)
       } else {
         // 底部控件区
         Column({ space: 16 }) {
@@ -308,7 +311,6 @@ struct Playback {
         }
         .width('100%')
         .padding({ left: 24, right: 24, bottom: 20 })
-        .align(Alignment.Bottom)
         .onAreaChange((_old: Area, area: Area) => {
           this.controlHeight = Number(area.height);
         })
