@@ -101,7 +101,8 @@ harmony/docs/tasks/01-skeleton.md
 
 | # | 任务 | 文件 |
 |---|---|---|
-| 01 | 工程骨架与资源 | `harmony/docs/tasks/01-skeleton.md` |
+| 00 | 环境安装与首次编译 | `harmony/docs/tasks/00-env-setup.md` |
+| 01 | 工程骨架与资源 | ✅ 已完成并合入（`5488834`） |
 | 02 | 数据模型与本地存储 | `harmony/docs/tasks/02-models-storage.md` |
 | 03 | 隐私弹窗与权限 | `harmony/docs/tasks/03-privacy-permissions.md` |
 | 04 | 麦克风采集与实时电平 | `harmony/docs/tasks/04-audio-capture.md` |
