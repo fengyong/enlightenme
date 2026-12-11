@@ -21,7 +21,7 @@ export class PrivacyStore {
     } catch (error) {
       const err: BusinessError = error as BusinessError;
       console.error(`获取 Preferences 失败：${err.code} ${err.message}`);
-      throw err;
+      throw new Error(`获取 Preferences 失败：${err.code} ${err.message}`);
     }
   }
 
