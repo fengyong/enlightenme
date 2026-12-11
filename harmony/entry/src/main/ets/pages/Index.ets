@@ -213,6 +213,8 @@ struct Index {
       .width('100%')
       .justifyContent(FlexAlign.End)
       .padding({ left: 20, right: 20, bottom: 12 })
+      // Stack 的子组件默认居中，这里显式贴到屏幕底部。
+      .align(Alignment.Bottom)
       .onAreaChange((_old: Area, area: Area) => {
         this.controlHeight = Number(area.height);
       })

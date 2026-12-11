@@ -3,6 +3,8 @@
     "pages/Index",
     "pages/BurnSettings",
     "pages/CheckIn",
-    "pages/CheckInDetail"
+    "pages/CheckInDetail",
+    "pages/History",
+    "pages/Playback"
   ]
 }

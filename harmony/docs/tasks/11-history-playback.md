@@ -9,15 +9,17 @@
 对应 iOS `EnlightenMe/Services/PlaybackEngine.swift` + `RecordingPlayer.swift`：
 
 - 字段：`level`、`progress`、`isPlaying`、`hasAudio`、`isMuted`、`speed`
-- `load(session)`：读 `session.audioFileName` → `AudioStore.pathFor` → 用 `audio.createAudioPlayer(url)` 载入；`hasAudio = 载入成功`
+- `load(session)`：读 `session.audioFileName` → `AudioStore.pathFor` → 用 `media.AVPlayer` 载入（`url = 'fd://' + fd`，`prepare()` 成功即 `hasAudio = true`）；
+  AVPlayer 打不开时退回 `audio.AudioRenderer` 直放裸 PCM（保底有声音，但不支持变速）
 - `play()` / `pause()` / `stop()` / `seek(fraction)`
 - `speed` 可选 1 / 2 / 4 / 10：
-  - `await player.setSpeed(speed)`（引擎上限约 4×，**超出会被钳制，不要报错**，与 iOS 版行为一致）
+  - `player.setSpeed(media.PlaybackSpeed.…)`（引擎只认离散倍率，**最大 3×**，超出被钳制，不要报错，与 iOS 版行为一致）
+  - ⚠️ 本 SDK 的 `@kit.AudioKit` **没有** `audio.createAudioPlayer`，文件播放必须用 `@kit.MediaKit` 的 `media.AVPlayer`
 - 时间轴推进：用 `setInterval(50)` 推进 `elapsed += delta * speed`（即使音频被钳制，画面也按 10× 走，与 iOS 一致）
   - `elapsed` 到达 `session.duration` → 自动暂停、progress = 1
 - `level`：按 `session.levels` 线性插值（位置 = `time * sampleRate`，取相邻两点插值），驱动回放时的火焰
 - `isMuted` → `player.setVolume(0)` / `setVolume(1)`
-- 清理：`dispose()` 里 `clearInterval` + `player.release()`
+- 清理：`dispose()` 里 `clearInterval` + `player.release()` + `closeSync(fd)`
 
 ### 2. `pages/History.ets`
 
@@ -96,7 +98,8 @@ grep -rnE "\bany\b|as any" entry/src/main/ets || true
 
 硬约束：
 1. 星期表头固定中文且周日开头；圆点颜色取当次配色，最多 3 个；不能翻到未来月份。
-2. 音频用 @kit.AudioKit 的 AudioPlayer；setSpeed 超上限会被钳制，不要报错。
+2. 音频用 `@kit.MediaKit` 的 `media.AVPlayer`（本 SDK 的 audio 模块没有 AudioPlayer）；
+   setSpeed 超上限会被钳制，不要报错。
 3. 画面时间轴按 speed 推进（10× 时画面快于声音，与 iOS 版一致，属预期行为）。
 4. 回放时火焰亮度必须由 levels 插值驱动。
 5. 删除记录要同时删音频文件与打卡媒体。

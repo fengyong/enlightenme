@@ -199,23 +199,39 @@ picker.pick(context, profile, (err: BusinessError, result: cameraPicker.PickerRe
 - 返回的 `uri` 指向系统相册里的文件，长期有效；直接存进会话 JSON 即可（`CheckInMedia.uri`）。
 - 兜底：`picker.isSupported()`（API 12+）可先判断当前设备是否支持，不支持时给出提示而不是崩溃。
 
-## 6. 录音回放（`@kit.AudioKit`）
+## 6. 录音回放（`@kit.MediaKit` 的 AVPlayer）
+
+> ⚠️ **本节原先写的 `audio.createAudioPlayer` 在本机 API 26 SDK 里根本不存在**——
+> `@kit.AudioKit` 的 audio 模块只有 `createAudioCapturer` / `createAudioRenderer` /
+> `createAudioLoopback` 三个工厂函数，没有播放器。文件播放要走 **`media.AVPlayer`**。
 
 主路径（文件播放，支持变速）：
 
 ```ts
-import { audio } from '@kit.AudioKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
+import { media } from '@kit.MediaKit';
 
-const player: audio.AudioPlayer = await audio.createAudioPlayer(url);
-await player.prepare();
-await player.setSpeed(2);        // 变速，范围受限（约 0.25~4），超出会被钳制
-await player.setVolume(0.5);
+const player: media.AVPlayer = await media.createAVPlayer();
+// url 只能在 idle 状态设置；本地文件用 fd:// 协议，不需要网络权限。
+const file: fs.File = fs.openSync(path, fs.OpenMode.READ_ONLY);
+player.url = 'fd://' + file.fd;
+await player.prepare();               // → 'prepared'
+player.setVolume(0.5);                // 0.00~1.00
+player.setSpeed(media.PlaybackSpeed.SPEED_FORWARD_2_00_X);
+player.seek(1000);                    // 毫秒；只在 prepared/playing/paused/completed 可用
 await player.play();
 await player.pause();
-await player.seek(1000, audio.SeekMode.MILLISECONDS);
-await player.stop();
-await player.release();
+await player.release();               // 释放后务必 closeSync(file.fd)
 ```
+
+- 支持的音频格式：M4A / AAC / MP3 / OGG / **WAV** / FLAC / AMR / APE（本项目录的就是 WAV）。
+- `seek(timeMs, mode?)` 与 `setSpeed(...)` 返回 `void`，不是 Promise；`mode` 只在视频播放时传。
+- `PlaybackSpeed` 是**离散枚举**，最大只有 `SPEED_FORWARD_3_00_X`（3×）。
+  `setPlaybackRate(rate: number)` 能到 8×，但它是 **API 20 才有的接口**，
+  本工程 `compatibleSdkVersion = 5.0.0(12)`，**不能用**。
+- 状态机：`idle →（设 url）→ initialized →（prepare）→ prepared →（play）→ playing`。
+  `stop()` 之后要 `reset()` 重新 `prepare()` 才能再播；本工程用「暂停 + seek(0)」实现「停止」，
+  保持 `paused` 状态，随时可播。
 
 兜底路径（裸 PCM 流式播放，速度不支持）：
 
@@ -238,7 +254,9 @@ renderer.on('writeData', (buffer: ArrayBuffer) => { /* 读文件写进去 */ });
 await renderer.start();
 ```
 
-> 倍率 10× 时：`setSpeed` 最高约 4×，超出部分原声会慢于画面进度——这与 iOS 版行为一致，属预期，**不需要修**。
+> 倍率 10× 时：引擎最高只到 3×（iOS 侧 AVAudioPlayerNode 最高 4×），超出部分原声会慢于画面进度
+> ——这与 iOS 版行为一致，属预期，**不需要修**。
+> 另注：本 SDK 的 `fs` 模块**没有** `lseekSync`，`fs.lseek(fd, offset, whence)` 是同步的，返回新位置。
 
 ## 7. 本地存储
 

@@ -259,12 +259,22 @@ export class PlaybackEngine {
   hasAudio: boolean = false;
   isMuted: boolean = false;
   speed: number = 1;               // 1 / 2 / 4 / 10
+  isScrubbing: boolean = false;    // 正在拖进度条：时间轴暂停推进
   load(session: CandleSession): void;
   play(): void;
   pause(): void;
   stop(): void;
   seek(fraction: number): void;
+  setMuted(muted: boolean): void;  // 改值的同时把音量应用到播放器
+  setSpeed(speed: number): void;   // 改值的同时把倍率应用到播放器
+  dispose(): void;                 // clearInterval + release + closeSync(fd)
 }
+```
+
+播放链路：**`media.AVPlayer`（`@kit.MediaKit`）优先，打不开时退回 `audio.AudioRenderer` 直放裸 PCM**。
+本 SDK 的 `@kit.AudioKit` 里**没有** `AudioPlayer`，别按旧文档写 `audio.createAudioPlayer`。
+`AVPlayer.setSpeed` 只接受离散枚举、最大 3×；画面时间轴始终按用户选的倍率推进，
+原声被钳制属预期（iOS 侧上限 4×，鸿蒙侧 3×）。
 
 // service/PermissionUtil.ets
 export class PermissionUtil {
