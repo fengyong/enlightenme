@@ -23,7 +23,7 @@ export struct PrivacyGate {
       }
       const context: common.UIAbilityContext = hostContext as common.UIAbilityContext;
       const want: Want = {
-        uri: 'https://fengyong.github.io/enlightenme/privacy-policy.html'
+        uri: 'https://fengyong.github.io/enlightenme/privacy-policy-harmony.html'
       };
       context.startAbility(want).catch((err: BusinessError) => {
         console.error(`打开隐私政策失败：${err.code} ${err.message}`);
@@ -61,7 +61,11 @@ export struct PrivacyGate {
             .fontSize(14)
             .fontColor('rgba(255,255,255,0.85)')
             .lineHeight(22)
-          Text('· 相机：仅在你主动点击「打卡」时调用系统相机，照片或视频保存在系统相册。')
+          Text('· 相机：仅在你主动点击「打卡」时调起系统相机，拍摄结果保存在系统相册。')
+            .fontSize(14)
+            .fontColor('rgba(255,255,255,0.85)')
+            .lineHeight(22)
+          Text('· 本 App 不申请相机权限，也不会读取相册里的其它内容。')
             .fontSize(14)
             .fontColor('rgba(255,255,255,0.85)')
             .lineHeight(22)
