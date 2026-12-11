@@ -2,6 +2,7 @@ import { sensor } from '@kit.SensorServiceKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { abilityContext } from './AppContext';
 import { PermissionUtil } from './PermissionUtil';
+import { PrivacyStore } from './PrivacyStore';
 
 /**
  * 监测手机是否翻面朝下（屏幕朝向桌面）。
@@ -41,6 +42,17 @@ export class MotionObserver {
       return true;
     }
     if (this.permissionDenied) {
+      return false;
+    }
+    // 上架红线：用户同意隐私政策之前不得申请任何权限，这里是加速度计那一道门。
+    try {
+      const accepted: boolean = await PrivacyStore.isAccepted(abilityContext());
+      if (!accepted) {
+        console.info('尚未同意隐私政策，不申请传感器权限');
+        return false;
+      }
+    } catch (error) {
+      console.error(`读取隐私同意状态失败：${(error as Error).message}`);
       return false;
     }
     try {

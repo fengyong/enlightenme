@@ -15,7 +15,7 @@
 | 开发者实名认证 | ⬜ 需人工 | 华为开发者联盟个人实名认证（身份证正反面 + 手持照）。1–3 工作日，审核材料齐全后必做 |
 | 版权证明（软著 / 电子版权） | ⬜ 需人工 | 走《APP 电子版权认证证书》即可上架（普通 10–15 工作日 / 加急 1–3 工作日）。**证书上的软件名称必须逐字为「声波蜡烛」**，与后台应用名、隐私政策标题三处一致 |
 | APP 备案 | ✅ 不适用 | 本 App 未申请 `ohos.permission.INTERNET`，代码中零网络调用 → 属「单机应用」，开发者中心勾选「单机应用」，无需 ICP 备案号 |
-| 首启隐私弹窗 | ✅ | 全新安装首次启动即弹「隐私政策」自绘弹窗，含同意 / 不同意两条路径。**未同意前不申请任何权限**（`CandleViewModel.ets:126-138` 先查 `privacyAccepted` 才申请麦克风）。截图见 `harmony/docs/L2-TASK12.md` §2 |
+| 首启隐私弹窗 | ✅ | 全新安装首次启动即弹「隐私政策」自绘弹窗，含同意 / 不同意两条路径。**未同意时首页根本不渲染「点燃蜡烛」**（只有「同意隐私政策」），UI 结构上就不可能触发权限申请；`CandleViewModel.ets:126-138` 与 `MotionObserver.ets:42-55` 还有两道运行时判断兜底。截图见 `harmony/docs/L2-TASK12.md` §2 |
 | 权限声明最小化 | ✅ | 仅声明 2 项：`ohos.permission.MICROPHONE`、`ohos.permission.ACCELEROMETER`，均带 `reason` + `usedScene`（`module.json5:13-34`）。**未声明 CAMERA**（打卡走系统相机 `cameraPicker`，由系统应用代拍） |
 | 隐私政策一致性 | ✅ | App 内弹窗文案与线上页面逐条对齐：<https://fengyong.github.io/enlightenme/privacy-policy-harmony.html>（HTTP 200）。应用名「声波蜡烛」与隐私政策标题一致；权限项、应用名、存储位置三项完全对应 |
 | 应用名称 / 图标一致 | ✅ | `AppScope/app.json5` → `label: $string:app_name` = 「声波蜡烛」；图标 1024×1024 PNG（`AppScope/resources/base/media/app_icon.png`），桌面名称与最近任务列表一致 |
@@ -51,8 +51,9 @@
 | 2 | `component/PrivacyGate.ets` | 相机一条文案改为「拍摄结果保存在系统相册」，并新增一条「本 App 不申请相机权限，也不会读取相册里的其它内容」 | 与系统相机 `saveUri` 为空时「自动保存到媒体库」的真实行为对齐；审核员最关心「有没有偷偷用相机」 |
 | 3 | `pages/Index.ets` | 火苗渐弱的 `setTimeout` 句柄存下来，页面销毁时 `clearTimeout` | 任务书硬约束「所有定时器必须在页面销毁时清理」；否则会打到已 `dispose()` 的 ViewModel |
 | 4 | `pages/History.ets` | 左滑露出的红色「删除」按钮加上 `.onClick`，`deleteSwipeItem` 改为接收 `item` | 原来只有 `swipeAction.onAction`（滑够距离）才触发，点按钮无反应 → 审核员会判「功能不可用」 |
-| 5 | `tools/check-contrast.py`（新增） | 把「文字对比度」做成可复跑脚本：显式配对表 + 出现未登记颜色即报错 | 官方 UX 标准要求正文 ≥4.5:1、标题 ≥3:1，原来只能靠人眼 |
-| 6 | `tools/gen-signing.sh`、`tools/sign-release.sh`（新增） | 离线生成密钥库 + CSR；构建期临时写入签名配置、结束自动还原 | 私钥与口令永不入库（`harmony/signing/` 已 gitignore） |
+| 5 | **未同意隐私政策时首页不渲染「点燃蜡烛」**，只渲染「同意隐私政策」；`decline()` 显式写 `privacyAccepted=false`；加速度计申请也加隐私门控 | 模拟器走查时发现「不同意 → 点燃」仍会弹麦克风授权框（上一轮安装的 `preferences` 残留）。改成结构性门控：UI 上不存在入口 + 两处运行时判断，不靠「键不存在」语义 |
+| 6 | `tools/check-contrast.py`（新增） | 把「文字对比度」做成可复跑脚本：显式配对表 + 出现未登记颜色即报错 | 官方 UX 标准要求正文 ≥4.5:1、标题 ≥3:1，原来只能靠人眼 |
+| 7 | `tools/gen-signing.sh`、`tools/sign-release.sh`（新增） | 离线生成密钥库 + CSR；构建期临时写入签名配置、结束自动还原 | 私钥与口令永不入库（`harmony/signing/` 已 gitignore） |
 
 **刻意不做的修改**：代码注释里「与 iOS `CandleView.swift` 的对应关系」这类说明全部保留。它们是维护文档，不构成用户可见文案；审核只看 App 界面与商店素材。按此口径，全仓注释中出现的平台名不计入 G6 违规。
 

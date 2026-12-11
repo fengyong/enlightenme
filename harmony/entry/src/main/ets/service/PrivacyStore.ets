@@ -64,10 +64,13 @@ export class PrivacyStore {
     }
   }
 
-  /** 用户点了「不同意」：记下已弹过，但不算同意。 */
+  /** 用户点了「不同意」：记下已弹过，并显式把同意状态写成 false。 */
   static async decline(context: common.UIAbilityContext): Promise<void> {
     try {
       const pref: preferences.Preferences = await PrivacyStore.prefs(context);
+      // 显式写 false，不依赖「键不存在」来表示未同意——
+      // 万一有残留数据，也不会把「未同意」误判成「已同意」。
+      await pref.put(KEY_ACCEPTED, false);
       await pref.put(KEY_ASKED, true);
       await pref.flush();
     } catch (error) {

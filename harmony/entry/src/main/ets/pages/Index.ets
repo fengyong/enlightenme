@@ -25,6 +25,13 @@ const FLAME_FADE_MS: number = 1200;
 struct Index {
   @State private vm: CandleViewModel = new CandleViewModel();
   @State private showPrivacyGate: boolean = false;
+  /**
+   * 用户是否已同意隐私政策。
+   *
+   * ⚠️ 上架红线：未同意之前**不出现**「点燃蜡烛」入口。
+   * 这样从 UI 结构上就不可能触发权限申请，而不是只靠运行时判断。
+   */
+  @State private privacyAccepted: boolean = false;
   /** 火苗正在渐弱熄灭。 */
   @State private isFlameDying: boolean = false;
   /** 底部控件区实测高度，蜡烛据此落在控件之上。 */
@@ -69,6 +76,7 @@ struct Index {
       }
       const accepted: boolean = await PrivacyStore.isAccepted(context);
       const asked: boolean = await PrivacyStore.hasAsked(context);
+      this.privacyAccepted = accepted;
       // 只在「从未弹过」且「尚未同意」时弹一次，避免循环弹窗
       this.showPrivacyGate = !accepted && !asked;
     } catch (error) {
@@ -86,6 +94,7 @@ struct Index {
     } catch (error) {
       console.error(`记录隐私同意失败：${(error as Error).message}`);
     }
+    this.privacyAccepted = true;
     this.showPrivacyGate = false;
   }
 
@@ -99,6 +108,7 @@ struct Index {
       console.error(`记录隐私弹窗标记失败：${(error as Error).message}`);
     }
     // 不同意也允许继续使用，只是后续不能申请麦克风
+    this.privacyAccepted = false;
     this.showPrivacyGate = false;
   }
 
@@ -326,7 +336,21 @@ struct Index {
   @Builder
   controlBar() {
     Column({ space: 12 }) {
-      if (this.vm.phase === 'idle') {
+      if (!this.privacyAccepted) {
+        // 未同意隐私政策：只给「同意隐私政策」这一个入口，
+        // 页面上根本不存在「点燃蜡烛」，从结构上杜绝「同意前申请权限」。
+        Button('同意隐私政策')
+          .width('100%')
+          .height(50)
+          .fontSize(17)
+          .fontWeight(FontWeight.Bold)
+          .fontColor('#000000')
+          .backgroundColor('#FF9500')
+          .borderRadius(26)
+          .onClick(() => {
+            this.showPrivacyGate = true;
+          })
+      } else if (this.vm.phase === 'idle') {
         Button('点燃蜡烛')
           .width('100%')
           .height(50)
@@ -434,6 +458,9 @@ struct Index {
 
   /** 状态文案。 */
   private statusCaption(): string {
+    if (!this.privacyAccepted) {
+      return '请先同意隐私政策';
+    }
     if (this.vm.phase === 'idle') {
       return '轻触点燃，烛光将随声音摇曳';
     }

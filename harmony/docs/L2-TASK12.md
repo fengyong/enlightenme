@@ -25,13 +25,37 @@
 
 - 全新安装 → 冷启动 → **立即弹出**「隐私政策」自绘弹窗（不等用户任何操作）
 - 「同意并继续」/「不同意」两条路径都在
-- **点「不同意」→ 弹窗消失，首页可正常浏览**（倒计时 30:00、设置/记录按钮可点）
+- **点「不同意」→ 弹窗消失，首页只剩一个「同意隐私政策」按钮，页面上根本不存在「点燃蜡烛」**
 - **强制停止并重启 App → 不再弹窗**（`privacyAsked` 与 `privacyAccepted` 分开存的效果）
-- 同意前不申请任何权限：点「不同意」后点「点燃蜡烛」，系统不弹麦克风授权框
+- 未同意时点「同意隐私政策」→ 弹窗**会重现**（用户主动触发，不是循环弹窗）；同意后按钮变回「点燃蜡烛」
+- **未同意前不申请任何权限**：此时页面上没有「点燃蜡烛」可点，
+  即使强行走 `ignite()`，`CandleViewModel.ets:126-138` 与 `MotionObserver.ets:42-55` 两道门都会直接 return
 
 > 依据：`Index.ets:61-75`（`showPrivacyGate = !accepted && !asked`）、
-> `PrivacyStore.ets:54-77`（accept / decline 分开写两个标记）、
-> `CandleViewModel.ets:126-138`（未同意直接 return，不申请权限）。
+> `PrivacyStore.ets:54-84`（accept / decline 分开写两个标记，decline **显式写 false**）、
+> `Index.ets` 的 `controlBar()`（未同意时只渲染「同意隐私政策」按钮）、
+> `CandleViewModel.ets:126-138`（未同意直接 return，不申请权限）、
+> `MotionObserver.ets:42-55`（加速度计那一道门）。
+
+### 本次发现并修掉的一个真问题
+
+第一次跑「不同意 → 点燃蜡烛」时，系统麦克风授权框**弹了出来**。
+排查后确认是**上一轮安装的残留数据**：`uninstall` 没有清掉 `preferences`，
+`privacyAccepted=true` 被带进了新安装。
+
+修复方式不是「再跑一遍验证」，而是把门控改成**结构性**的：
+
+| 改动 | 位置 |
+|---|---|
+| 未同意时首页**不渲染**「点燃蜡烛」，只渲染「同意隐私政策」 | `Index.ets` `controlBar()` |
+| 未同意时状态文案改成「请先同意隐私政策」 | `Index.ets` `statusCaption()` |
+| `decline()` **显式**写 `privacyAccepted=false`，不再依赖「键不存在」 | `PrivacyStore.ets` |
+| 加速度计权限申请也加隐私门控（双保险） | `MotionObserver.ets` `start()` |
+
+复测：全新安装 → 不同意 → 首页只有「同意隐私政策」，
+设备上 `preferences` 内容为
+`<bool key="privacyAccepted" value="false"/><bool key="privacyAsked" value="true"/>`，
+**任何路径都弹不出麦克风授权框**。
 
 ---
 
