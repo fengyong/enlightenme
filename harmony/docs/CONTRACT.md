@@ -160,9 +160,13 @@ export class CandlePalette {
 ```
 
 - 4 套配色，顺序与 iOS 一致：`honey(琥珀蜜)`、`crimson(胭脂红)`、`plum(桑葚紫)`、`champagne(香槟米白)`，默认 `crimson`。
-- 每套配色的 12 组 RGB 数值**必须与 iOS `CandlePalette.swift` 逐个相同**（源文件：`EnlightenMe/Models/CandlePalette.swift`）。
+- 每套配色是 **10 个颜色字段**（`bodyShade` / `bodyMid` / `bodyLight` / `bodyShadeRight` / `poolTop` / `poolMid` / `poolBottom` / `dripLight` / `dripShade` / `dripDrop`），**4 套共 40 组 RGB**，每组的 RGB 数值必须与 iOS `CandlePalette.swift` 逐个相同（源文件：`EnlightenMe/Models/CandlePalette.swift`）。
+  > 早期版本写的「12 组 × 4 套 = 48」是**错的**，实际是 10 × 4 = 40。执行模型如实按源文件抄录并提出疑问，做法正确。
 - 提供静态方法 `CandlePalette.all(): CandlePalette[]` 与 `CandlePalette.palette(id?: string): CandlePalette`（未知 id 回落默认）。
-- 提供 `swatch(): string` 返回 `#RRGGBB` 字符串，供日历圆点使用。
+  - `all()` **必须做模块级缓存**（只创建一次 4 个实例），不要每次调用都 new：Canvas 每帧会取配色，反复 new 会持续制造垃圾。
+- 提供 `swatch(): string` 返回 `#RRGGBB` 字符串（取 `bodyMid`），供日历圆点使用。
+- 提供模块级函数 `rgbToCss(rgb: number[], alpha?: number): string` 输出 `rgba(r,g,b,a)`（a 取 0..1）。
+- **不要**提供 `toRgbArray()`：Canvas 直接用各个具名字段（`palette.bodyShade` 等），语义更明确。
 
 ## 3. 服务层（方法签名固定）
 
@@ -235,10 +239,14 @@ export class AudioStore {
 }
 
 // service/MediaStore.ets
+// ⚠️ 打卡媒体是系统相机(CameraPicker)返回的 file://media/... URI，指向用户相册里的真实文件。
+//    因此：
+//    1) 不能用 fs.accessSync 判断它是否存在（对媒体 URI 不可靠，会误判为不存在）；
+//    2) 删除会话时**不要**去删它——那是用户相册里的照片，不该被 App 悄悄删掉。
 export class MediaStore {
-  static pathFor(media: CheckInMedia): string;
-  static exists(media: CheckInMedia): boolean;
-  static delete(media: CheckInMedia): void;
+  static pathFor(media: CheckInMedia): string;   // 直接返回 media.uri
+  static exists(media: CheckInMedia): boolean;   // 恒返回 true，真实可用性由 UI 层 onError 兜底
+  static delete(media: CheckInMedia): void;      // no-op：只清引用，不动用户相册
 }
 
 // service/PlaybackEngine.ets

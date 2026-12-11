@@ -66,7 +66,7 @@ git status --porcelain
 | W2 | 新增代码里没有 `TODO` / `待实现` / `暂不支持` / `简化` / `先不` | ❌ 即驳回 |
 | W3 | 没有用「更简单的实现」偷换需求：包络必须 25Hz 重采样、必须真录 PCM、必须写 WAV 头、必须带迟滞判定 | ❌ 即驳回 |
 | W4 | 关键文件行数下限（防止交空壳）：`CandleCanvas.ets` ≥ 400、`CandleMath.ets` ≥ 80、`CandlePalette.ets` ≥ 100、`CandleViewModel.ets` ≥ 200 | ❌ 即驳回 |
-| W5 | `CandlePalette` 的 RGB 数值仍是 48 个（不是 12 个或 24 个），且与 iOS 逐值相同 | ❌ 即驳回 |
+| W5 | `CandlePalette` 的 RGB 数值仍是 **40 组**（10 字段 × 4 套，不是 48，也不是 12/24），且与 iOS 逐值相同 | ❌ 即驳回 |
 | W6 | 提交里确实有新文件（`git show --stat` 能看到 A 状态文件），不是只改了文档 | ❌ 即驳回 |
 | W7 | 交付说明里「自检输出」是**真实命令输出**，不是复制的模板 | 造假即驳回并终止协作 |
 | W8 | 页面创建后同步更新了 `main_pages.json` | ❌ 即驳回 |
@@ -87,10 +87,12 @@ git status --porcelain
 
 ### 任务 02 · 模型与存储
 
-- [ ] `CandlePalette` 的 4 套配色 × 12 组 RGB 与 `EnlightenMe/Models/CandlePalette.swift` **逐值一致**（我逐个比对）
+- [ ] `CandlePalette` 的 4 套配色 × **10 组** RGB（合计 40 组）与 `EnlightenMe/Models/CandlePalette.swift` **逐值一致**（我逐个比对）
 - [ ] `CandlePalette.all()` 顺序 = honey, crimson, plum, champagne；默认 = crimson
+- [ ] `all()` 有模块级缓存，不在每次调用时新建对象
 - [ ] 会话 JSON 字段名与 `CONTRACT.md` 一致；读回后 `createdAt` 倒序
 - [ ] `Preferences` key = `burnDurationMinutes` / `candlePaletteID`
+- [ ] `MediaStore` 不对系统相册 URI 做 `fs.accessSync` 判断；`delete()` 不删用户相册文件
 
 ### 任务 03 · 隐私弹窗与权限
 
