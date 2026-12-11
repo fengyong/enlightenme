@@ -58,7 +58,7 @@ git add harmony && git commit -m "feat(harmony): task-04 audio capture"
 
 | # | 任务 | 依赖 | 难度 | 风险点 |
 |---|---|---|---|---|
-| 00 | 环境安装与首次编译 | — | 低 | **必须 ARM 版 IDE**；SDK/hvigor 版本需与工程对齐；macOS 13.5+ Hypervisor 坑 |
+| 00 | 环境安装与首次编译 | — | 低 | ✅ 已完成（`99665cc` 后的待提交改动）；DevEco 26.0.1 ARM64 + API 26 SDK，`BUILD SUCCESSFUL` |
 | 01 | 工程骨架与资源 | 00 | 低 | ✅ 已完成并合入（`5488834`） |
 | 02 | 数据模型与本地存储 | 01 | 低 | ArkTS 对象字面量必须声明类型 |
 | 03 | 隐私弹窗与权限 | 01 02 | 中 | 首启顺序红线；拒绝后不可崩溃 |

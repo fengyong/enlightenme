@@ -27,11 +27,66 @@
 - [ ] 后台切换回来状态正常（倒计时按时间戳重算，不要靠累加）
 - [ ] 退出页面时定时器/传感器/播放器都已清理
 
-### A4. 打包
+### A4. 打包与签名
 
 - [ ] DevEco Studio 切到 **Release** 构建
-- [ ] 生成签名证书（Build > Generate Key and CSR）与发布 Profile，绑定 `com.ord.enlightenme`
 - [ ] 产出可上传的 `.app` 包
+
+> ⚠️ **签名不需要真机**：IDE 的「自动签名」需要连接设备才能生成 Profile，但**手动签名**完全不需要设备。
+> 本机没有真机，走下面的手动流程：
+
+**第 1 步 · 本地生成密钥库与 CSR**
+
+```bash
+cd /Users/ola/github-fengyong/enlightenme/harmony
+# 用 IDE 自带工具生成 .p12（私钥）与 .csr
+"/Applications/DevEco-Studio.app/Contents/tools/hap-sign-tool" --help
+# 或在 IDE 里：Build > Generate Key and CSR
+#   Key Store File: harmony/signing/mykey.p12   ← 含私钥，**不要提交 git**
+#   CSR File:       harmony/signing/mykey.csr
+```
+
+**第 2 步 · 在 AGC 申请证书与 Profile**
+
+1. AGC 控制台 →「证书、APP ID 和 Profile」
+2. 新建 **APP ID**：包名 `com.ord.enlightenme`
+3. 新建 **证书**：上传上一步的 `.csr` → 下载 `.cer`
+4. 新建 **Profile**：选择上面的 APP ID + 证书 → 下载 `.p7b`
+   - Profile 里的包名必须与 `bundleName` 完全一致，否则安装报签名校验失败
+
+**第 3 步 · 配置签名**
+
+在 `harmony/build-profile.json5` 的 `signingConfigs` 里配置：
+
+```json5
+"signingConfigs": [
+  {
+    "name": "default",
+    "type": "store",
+    "material": {
+      "storeFile": "./signing/mykey.p12",
+      "storePassword": "********",
+      "signAlg": "SHA256withECDSA",
+      "profile": "./signing/mykey.p7b",
+      "certpath": "./signing/mykey.cer",
+      "keyAlias": "mykey"
+    }
+  }
+]
+```
+
+**第 4 步 · 确认密钥文件不进仓库**
+
+`.gitignore` 已忽略 `*.p12` / `*.cer` / `*.p7b` / `*.csr`。提交前用 `git status` 再确认一次——**私钥泄露是不可逆事故**。
+
+**第 5 步 · 出包**
+
+```bash
+./hvigorw --mode module -p product=default -p module=entry@default assembleHap --no-daemon
+# 需要 .app 时用 assembleApp
+```
+
+产物：`entry/build/default/outputs/default/entry-default-signed.hap`（**signed**，不再是 unsigned）。
 
 ## B. 输出《上架自检对照表》
 

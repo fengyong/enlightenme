@@ -30,6 +30,33 @@
 8. 定时器、监听器必须在 `aboutToDisappear` / `aboutToBeDeleted` 里清理。
 9. 单文件超过 400 行要拆分；单函数超过 80 行要拆分。
 
+### API 版本红线（弱模型最容易踩）
+
+本机只安装了 **API 26（HarmonyOS 26.0.1）** 的 SDK，而工程的 `compatibleSdkVersion` 是 **`5.0.0(12)`**。
+
+这意味着：**编译器不会拦你用 API 13～26 的新接口，但装在 HarmonyOS 5.0（API 12）设备上会直接崩。**
+
+规则：
+
+1. **只使用 API 12 及以前引入的接口**。拿不准某个 API 的引入版本时，查 SDK 类型定义里的 `@since` 注释：
+   ```bash
+   grep -rn "@since 1[3-9]\|@since 2[0-9]" "/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/ets/api/@ohos.multimedia.audio.d.ts" | head
+   ```
+2. 本工程用到的能力及其 API 门槛（都已 ≤ 12）：
+   | 能力 | API |
+   |---|---|
+   | `audio.createAudioCapturer` / `AudioPlayer` / `AudioRenderer` | 9~10 |
+   | `sensor.on(ACCELEROMETER)` | 9 |
+   | `preferences.getPreferences` | 10 |
+   | `fileIo` 沙箱读写 | 9 |
+   | `cameraPicker.Picker.pick` | 11（`isSupported` 为 12，用前判空） |
+   | `window.setWindowKeepScreenOn` | 9 |
+   | `window.setWindowSystemBarProperties` | 9 |
+   | `arkweb`/`Video` 组件 | 9~10 |
+3. 用了高版本 API 又无法降级时，在交付说明的「不确定点」里写明，**由验收方决定是否接受**。
+
+---
+
 ## 1. 目录结构（必须完全一致）
 
 ```
