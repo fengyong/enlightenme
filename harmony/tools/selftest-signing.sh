@@ -17,7 +17,8 @@ set -e
 set -o pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-DIR="${SELFTEST_DIR:-$HOME/.harmony-selftest-signing}"
+# 自签材料放在 harmony/signing/.selftest/ 下（harmony/signing/ 已被 gitignore）
+DIR="${SELFTEST_DIR:-$HERE/signing/.selftest}"
 JAVA="/Applications/DevEco-Studio.app/Contents/jbr/Contents/Home/bin/java"
 SIGN_TOOL="/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/lib/hap-sign-tool.jar"
 TEMPLATE="/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/lib/UnsgnedReleasedProfileTemplate.json"

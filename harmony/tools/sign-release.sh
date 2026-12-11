@@ -54,6 +54,17 @@ if [ "${#STORE_PWD}" -lt 8 ]; then
   exit 1
 fi
 
+# hap-sign-tool 要求证书**链**（叶证书 + 子 CA + 根 CA），单张叶证书会报
+# 「Profile cert must a cert chain」。AGC 下发的 .cer 应当已经是链，这里先查一遍。
+CERT_COUNT="$(grep -c 'BEGIN CERTIFICATE' "$SIGN_DIR/mykey.cer" 2>/dev/null || echo 0)"
+if [ "$CERT_COUNT" -lt 2 ]; then
+  echo "❌ $SIGN_DIR/mykey.cer 里只有 $CERT_COUNT 张证书。"
+  echo "   hap-sign-tool 要求**证书链**（叶证书 + 子 CA + 根 CA），单张叶证书签不了。"
+  echo "   AGC 下发的 .cer 正常就是链；请确认下载的是完整证书而不是单独一张。"
+  exit 1
+fi
+echo "▶ 证书链含 $CERT_COUNT 张证书"
+
 mkdir -p "$SDK_LINK_DIR"
 ln -sfn "$SDK_REAL" "$SDK_LINK_DIR/$SDK_VERSION"
 export JAVA_HOME="$DEVECO_APP/Contents/jbr/Contents/Home"
