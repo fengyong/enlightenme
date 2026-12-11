@@ -25,6 +25,16 @@ struct CheckIn {
   @State private previewUri: string = '';
   @State private previewKind: 'photo' | 'video' = 'photo';
   @State private hasPreview: boolean = false;
+  /** 本页是否还在前台：系统相机盖上来时为 false，避免误弹「相机启动慢」。 */
+  @State private isPageVisible: boolean = true;
+
+  onPageShow(): void {
+    this.isPageVisible = true;
+  }
+
+  onPageHide(): void {
+    this.isPageVisible = false;
+  }
 
   /** 取共享的 ViewModel；取不到就临时建一个。 */
   private viewModel(): CandleViewModel {
@@ -90,7 +100,10 @@ struct CheckIn {
     // 有些设备（尤其是没有相机应用的模拟器镜像）调起系统相机会一直没反应。
     // 这里只给提示、**不**打断已经开始的调用——否则用户认真拍照久了会被强行取消。
     const hint: number = setTimeout(() => {
-      this.toast('系统相机启动较慢；若长时间无响应，可返回后重试');
+      // 只在本页仍在前台时提示：系统相机已经盖上来说明它启动正常。
+      if (this.isPageVisible) {
+        this.toast('系统相机启动较慢；若长时间无响应，可返回后重试');
+      }
     }, PICKER_HINT_MS);
     try {
       const result: cameraPicker.PickerResult =

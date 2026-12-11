@@ -11,6 +11,9 @@ export const PLAYBACK_SPEEDS: number[] = [1, 2, 4, 10];
 /** 引擎（AVPlayer）能接受的最大倍率；PlaybackSpeed 枚举最大只到 3×。 */
 const MAX_ENGINE_SPEED: number = 3;
 
+/** 等待 AVPlayer 状态切换的超时（毫秒）。 */
+const AVPLAYER_STATE_TIMEOUT_MS: number = 5000;
+
 /**
  * 回放引擎。
  *
@@ -53,6 +56,8 @@ export class PlaybackEngine {
   private lastTickMs: number = 0;
   /** 载入令牌：异步准备音频时用来发现「这一次的载入已经作废」。 */
   private loadToken: number = 0;
+  /** 等待 AVPlayer 到达指定状态的回调（与状态日志共用同一个监听器）。 */
+  private stateWaiter: ((state: media.AVPlayerState) => void) | undefined = undefined;
 
   /** 载入一条会话并准备回放。 */
   load(session: CandleSession): void {
@@ -235,10 +240,53 @@ export class PlaybackEngine {
   private async openWithAVPlayer(path: string): Promise<void> {
     const player: media.AVPlayer = await media.createAVPlayer();
     this.player = player;
+    // ⚠️ AVPlayer 同一个事件类型只保留一个监听器，后注册的会覆盖先注册的。
+    // 所以状态日志与「等待状态」必须共用这一个回调。
+    player.on('stateChange', (state: media.AVPlayerState, reason: media.StateChangeReason) => {
+      console.info(`录音播放状态：${state}（原因 ${reason}）`);
+      const waiter: ((s: media.AVPlayerState) => void) | undefined = this.stateWaiter;
+      if (waiter !== undefined) {
+        waiter(state);
+      }
+    });
+    player.on('error', (err: BusinessError) => {
+      console.error(`录音播放出错：${err.code} ${err.message}`);
+    });
     const file: fs.File = fs.openSync(path, fs.OpenMode.READ_ONLY);
     this.playerFd = file.fd;
     player.url = 'fd://' + file.fd;
+    // ⚠️ 设置 url 只是「发起」切换，idle → initialized 是异步的；
+    // 立刻 prepare() 会被拒（"only supports stopped/initialized"），必须等状态到位。
+    await this.waitForState(player, 'initialized');
     await player.prepare();
+  }
+
+  /**
+   * 等待 AVPlayer 进入指定状态。
+   *
+   * `player.url = ...` 之后状态是异步切换的，`prepare()` / `play()` 这类
+   * 有状态前置条件的接口必须等状态到位再调用，否则会被引擎拒绝。
+   */
+  private waitForState(player: media.AVPlayer, target: media.AVPlayerState): Promise<void> {
+    return new Promise((resolve: () => void, reject: (reason: Error) => void): void => {
+      const timer: number = setTimeout(() => {
+        this.stateWaiter = undefined;
+        reject(new Error(`等待播放器状态 ${target} 超时，当前 ${player.state}`));
+      }, AVPLAYER_STATE_TIMEOUT_MS);
+      this.stateWaiter = (state: media.AVPlayerState): void => {
+        if (state === 'error') {
+          clearTimeout(timer);
+          this.stateWaiter = undefined;
+          reject(new Error('播放器进入 error 状态'));
+          return;
+        }
+        if (state === target) {
+          clearTimeout(timer);
+          this.stateWaiter = undefined;
+          resolve();
+        }
+      };
+    });
   }
 
   /** 释放音频资源（播放器 + PCM + 文件句柄）。 */
