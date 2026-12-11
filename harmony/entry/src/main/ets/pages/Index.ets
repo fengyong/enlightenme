@@ -34,6 +34,12 @@ struct Index {
     // 把 ViewModel 放进 AppStorage，设置页与首页共用同一个实例。
     AppStorage.setOrCreate('candleVm', this.vm);
     this.vm.reloadSettings();
+    // 熄灭后跳转到打卡页
+    this.vm.onCheckIn = (): void => {
+      router.pushUrl({ url: 'pages/CheckIn' }).catch((err: BusinessError) => {
+        console.error(`打开打卡页失败：${err.code} ${err.message}`);
+      });
+    };
     this.refreshPrivacyState();
   }
 

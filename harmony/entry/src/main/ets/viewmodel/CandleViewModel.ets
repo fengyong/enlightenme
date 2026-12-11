@@ -54,6 +54,8 @@ export class CandleViewModel {
   showCheckIn: boolean = false;
   /** 待打卡的会话。 */
   checkinSession: CandleSession | undefined = undefined;
+  /** 熄灭后需要弹出打卡页时回调（由页面注册，用于跳转）。 */
+  onCheckIn?: (session: CandleSession) => void;
 
   private audio: AudioEngine = new AudioEngine();
   private recorder: SessionRecorder = new SessionRecorder();
@@ -307,6 +309,9 @@ export class CandleViewModel {
         this.sessions = this.store.sessions;
         this.checkinSession = session;
         this.showCheckIn = true;
+        if (this.onCheckIn !== undefined) {
+          this.onCheckIn(session);
+        }
       }
     }
     this.reset();

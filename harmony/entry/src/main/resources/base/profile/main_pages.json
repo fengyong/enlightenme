@@ -1,6 +1,8 @@
 {
   "src": [
     "pages/Index",
-    "pages/BurnSettings"
+    "pages/BurnSettings",
+    "pages/CheckIn",
+    "pages/CheckInDetail"
   ]
 }
