@@ -1,0 +1,309 @@
+# 鸿蒙版实现契约（CONTRACT）
+
+> 这是所有任务共同遵守的唯一事实来源。**任何任务都不得擅自改动这里定义的类型名、方法名、文件路径、常量值。**
+> 需求变更 = 改本文件 → 再改代码。
+
+## 0. 基础约束
+
+| 项 | 值 |
+|---|---|
+| 工程根目录 | `harmony/`（用 DevEco Studio 直接打开这个目录） |
+| 应用名（桌面显示） | 声波蜡烛 |
+| bundleName | `com.ord.enlightenme` |
+| 开发语言 | ArkTS（`.ets`），Stage 模型 |
+| 目标 API | compileSdk / targetSdk `5.0.0(12)`；compatibleSdk `5.0.0(12)` |
+| 设备类型 | **仅 `phone`**（不得出现 `tablet`，否则会被要求做平板适配） |
+| 依赖 | **零第三方依赖**：`entry/oh-package.json5` 的 `dependencies` 必须为空对象 `{}` |
+| 网络 | **完全不联网**：不得声明 `ohos.permission.INTERNET`，不得出现任何 http 客户端 |
+| 第三方 SDK | 无（不得引入统计/推送/广告 SDK） |
+| 深色模式 | 全局锁定深色（`window.setWindowSystemBarProperties` + `ColorMode.ForceDark` 不适用；页面自身全是深色底） |
+
+### ArkTS 写法红线（违反会直接编译失败）
+
+1. 禁止 `any`、禁止 `as any`。类型不确定时用 `Object` + 显式断言，或查 SDK 类型定义。
+2. **对象字面量必须对应已声明的 interface 或 class**。禁止直接写 `{ a: 1 }` 传给函数参数——先 `const x: MyType = { a: 1 }`（`MyType` 必须是 interface 或 class）。
+3. 禁止使用 `Function` 类型，函数参数一律写具体签名：`(level: number) => void`。
+4. 模型类必须 `implements` 对应 interface，或直接写成 class。
+5. 禁止解构 rest 之外的任何"结构化类型推断"写法；对象属性访问需先声明类型。
+6. 循环、数组泛型要显式：`number[]`、`string[]`。
+7. `@State` / `@Prop` / `@Link` 只能用于组件成员，不能在普通类里用。
+8. 定时器、监听器必须在 `aboutToDisappear` / `aboutToBeDeleted` 里清理。
+9. 单文件超过 400 行要拆分；单函数超过 80 行要拆分。
+
+## 1. 目录结构（必须完全一致）
+
+```
+harmony/
+├── AppScope/
+│   ├── app.json5
+│   └── resources/base/
+│       ├── element/string.json
+│       └── media/app_icon.png          # 1024x1024，从 iOS 图标复制
+├── entry/
+│   ├── build-profile.json5
+│   ├── hvigorfile.ts
+│   ├── oh-package.json5
+│   └── src/main/
+│       ├── module.json5
+│       ├── ets/
+│       │   ├── entryability/EntryAbility.ets
+│       │   ├── model/
+│       │   │   ├── CandlePalette.ets
+│       │   │   ├── CandleSession.ets
+│       │   │   └── CheckInMedia.ets
+│       │   ├── service/
+│       │   │   ├── PermissionUtil.ets
+│       │   │   ├── LevelMapper.ets
+│       │   │   ├── AudioEngine.ets
+│       │   │   ├── AudioWriter.ets
+│       │   │   ├── SessionRecorder.ets
+│       │   │   ├── MotionObserver.ets
+│       │   │   ├── SessionStore.ets
+│       │   │   ├── AudioStore.ets
+│       │   │   ├── MediaStore.ets
+│       │   │   └── PlaybackEngine.ets
+│       │   ├── viewmodel/
+│       │   │   └── CandleViewModel.ets
+│       │   ├── component/
+│       │   │   ├── PrivacyGate.ets
+│       │   │   ├── CandleCanvas.ets
+│       │   │   └── MiniCandle.ets
+│       │   └── pages/
+│       │       ├── Index.ets
+│       │       ├── BurnSettings.ets
+│       │       ├── CheckIn.ets
+│       │       ├── History.ets
+│       │       ├── Playback.ets
+│       │       └── CheckInDetail.ets
+│       └── resources/base/
+│           ├── element/string.json
+│           ├── media/                  # app_icon.png（entry 层也要一份）
+│           └── profile/main_pages.json
+└── docs/                              # 本文档与任务说明，不参与编译
+```
+
+## 2. 模型层
+
+### `model/CheckInMedia.ets`
+
+```ts
+export interface CheckInMedia {
+  kind: 'photo' | 'video';
+  uri: string;          // CameraPicker 返回的 resultUri
+}
+```
+
+### `model/CandleSession.ets`
+
+```ts
+export interface CandleSession {
+  id: string;              // 16 位随机 hex
+  createdAt: number;       // epoch 毫秒
+  duration: number;        // 秒
+  sampleRate: number;      // 固定 25
+  levels: number[];        // 0..255，25Hz 包络
+  checkin?: CheckInMedia;
+  audioFileName?: string;  // filesDir/Recordings/<name>.wav
+  paletteID?: string;
+}
+```
+
+### `model/CandlePalette.ets`
+
+```ts
+export class CandlePalette {
+  id: string;
+  name: string;
+  bodyShade: number[];   // [r,g,b] 0..1
+  bodyMid: number[];
+  bodyLight: number[];
+  bodyShadeRight: number[];
+  poolTop: number[];
+  poolMid: number[];
+  poolBottom: number[];
+  dripLight: number[];
+  dripShade: number[];
+  dripDrop: number[];
+  // ...
+}
+```
+
+- 4 套配色，顺序与 iOS 一致：`honey(琥珀蜜)`、`crimson(胭脂红)`、`plum(桑葚紫)`、`champagne(香槟米白)`，默认 `crimson`。
+- 每套配色的 12 组 RGB 数值**必须与 iOS `CandlePalette.swift` 逐个相同**（源文件：`EnlightenMe/Models/CandlePalette.swift`）。
+- 提供静态方法 `CandlePalette.all(): CandlePalette[]` 与 `CandlePalette.palette(id?: string): CandlePalette`（未知 id 回落默认）。
+- 提供 `swatch(): string` 返回 `#RRGGBB` 字符串，供日历圆点使用。
+
+## 3. 服务层（方法签名固定）
+
+```ts
+// service/LevelMapper.ets —— 与 iOS LevelMapper 数值一致
+export class LevelMapper {
+  attack: number = 0.55;
+  release: number = 0.09;
+  gain: number = 5.0;
+  floor: number = 0.02;
+  map(rawRMS: number): number;
+  reset(): void;
+}
+
+// service/AudioEngine.ets
+export class AudioEngine {
+  onLevel?: (level: number) => void;         // 0..1，60Hz 级别
+  onEnvelope?: (level: number, timeMs: number) => void;
+  onBuffer?: (pcm: ArrayBuffer) => void;    // S16LE 单声道
+  requestPermission(): Promise<boolean>;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  release(): Promise<void>;
+}
+// 采样率 16000，声道 1，SAMPLE_FORMAT_S16LE，ENCODING_TYPE_RAW
+
+// service/AudioWriter.ets —— 写 WAV（44 字节头 + PCM）
+export class AudioWriter {
+  start(path: string): Promise<void>;
+  write(pcm: ArrayBuffer): void;   // 追加写
+  finish(): Promise<number>;       // 返回写入的 PCM 字节数
+  stop(): Promise<void>;
+}
+
+// service/SessionRecorder.ets
+export class SessionRecorder {
+  readonly sampleRate: number = 25;
+  start(paletteID: string): void;
+  write(pcm: ArrayBuffer): void;
+  sample(level: number, timeMs: number): void;
+  markPause(timeMs: number): void;
+  markResume(timeMs: number): void;
+  finish(): CandleSession;         // 同步返回，levels 已重采样到 25Hz
+}
+
+// service/MotionObserver.ets
+export class MotionObserver {
+  isFaceDown: boolean = false;     // 通过回调 onFaceDownChanged 通知
+  onFaceDownChanged?: (faceDown: boolean) => void;
+  start(): Promise<boolean>;       // 返回是否成功订阅
+  stop(): void;
+}
+
+// service/SessionStore.ets
+export class SessionStore {
+  sessions: CandleSession[] = [];
+  load(): void;
+  save(session: CandleSession): void;
+  update(session: CandleSession): void;
+  delete(id: string): void;
+}
+
+// service/AudioStore.ets
+export class AudioStore {
+  static directory(): string;       // filesDir/Recordings
+  static pathFor(name: string): string;
+  static exists(name: string): boolean;
+  static delete(name: string): void;
+  static totalSize(): number;
+}
+
+// service/MediaStore.ets
+export class MediaStore {
+  static pathFor(media: CheckInMedia): string;
+  static exists(media: CheckInMedia): boolean;
+  static delete(media: CheckInMedia): void;
+}
+
+// service/PlaybackEngine.ets
+export class PlaybackEngine {
+  level: number = 0;               // 回放时按 levels 插值驱动火焰
+  progress: number = 0;            // 0..1
+  isPlaying: boolean = false;
+  hasAudio: boolean = false;
+  isMuted: boolean = false;
+  speed: number = 1;               // 1 / 2 / 4 / 10
+  load(session: CandleSession): void;
+  play(): void;
+  pause(): void;
+  stop(): void;
+  seek(fraction: number): void;
+}
+
+// service/PermissionUtil.ets
+export class PermissionUtil {
+  static async check(context: Context, permission: string): Promise<boolean>;
+  static async request(context: Context, permissions: string[]): Promise<boolean>;
+  static async openAppSettings(context: Context): Promise<void>;
+}
+```
+
+## 4. 视图模型层
+
+```ts
+// viewmodel/CandleViewModel.ets
+@Observed
+export class CandleViewModel {
+  phase: 'idle' | 'burning' = 'idle';
+  level: number = 0;
+  remaining: number = 0;            // 秒
+  isPaused: boolean = false;
+  isFaceDown: boolean = false;
+  burnMinutes: number = 30;         // 1..240
+  palette: CandlePalette;
+  sessions: CandleSession[] = [];
+  showPermissionAlert: boolean = false;
+  showCheckIn: boolean = false;
+
+  readonly totalDuration: number;
+  readonly progress: number;
+  readonly remainingText: string;    // "MM:SS"
+
+  ignite(): Promise<void>;
+  extinguish(): void;
+  togglePause(): void;
+  updateBurnMinutes(minutes: number): void;
+  updatePalette(p: CandlePalette): void;
+  deleteSession(id: string): void;
+  attachCheckin(media: CheckInMedia): void;
+  skipCheckin(): void;
+}
+```
+
+- 时长范围 1–240 分钟，默认 30，写 `Preferences`（key `burnDurationMinutes`）。
+- 配色 id 写 `Preferences`（key `candlePaletteID`）。
+- 会话列表写 `filesDir/candle_sessions.json`（JSON 数组，按 `createdAt` 倒序）。
+- 倒计时用 `setInterval(500)`，暂停/结束时必须 `clearInterval`。
+
+## 5. 页面职责
+
+| 页面 | 路由名 | 职责 |
+|---|---|---|
+| Index | `pages/Index` | 首页：全屏烛火 + 声音强度条 + 倒计时 + 点燃/暂停/熄灭按钮 + 设置/历史入口 |
+| BurnSettings | `pages/BurnSettings` | 时长选择 + 配色选择（迷你蜡烛横排） |
+| CheckIn | `pages/CheckIn` | 拍照/录视频/跳过，结果预览与保存 |
+| History | `pages/History` | 打卡日历 + 会话列表 + 删除 |
+| Playback | `pages/Playback` | 进度条 + 播放/停止 + 倍率 + 查看打卡 |
+| CheckInDetail | `pages/CheckInDetail` | 全屏查看打卡照片/视频 |
+
+`main_pages.json` 必须列出以上 6 个页面。
+
+## 6. 权限与隐私
+
+`module.json5` 的 `requestPermissions` **有且仅有**这两项：
+
+```json5
+{ "name": "ohos.permission.MICROPHONE",
+  "reason": "$string:permission_microphone_reason",
+  "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" } },
+{ "name": "ohos.permission.ACCELEROMETER",
+  "reason": "$string:permission_accelerometer_reason",
+  "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" } }
+```
+
+- **禁止**声明 `ohos.permission.CAMERA`（打卡走系统 `CameraPicker`，免权限）。
+- **禁止**声明 `ohos.permission.INTERNET`。
+- 首启必须先弹 `PrivacyGate`：用户点「同意」后才允许调用任何 `requestPermissionsFromUser`；点「不同意」仍可浏览首页（不能崩溃、不能循环弹窗）。
+- 隐私同意状态存 `Preferences`（key `privacyAccepted`，boolean）。
+
+## 7. 文案规范
+
+- 全部中文。**禁止**出现 iOS 版里的脏文案「ord暂停」「吾乃贤者」，统一用「暂停」「熄灭」。
+- 禁止出现 `iOS`、`iPhone`、`App Store`、`Apple` 等其他平台名称（商店信息与截图里也不允许）。
+- 橙色主色 `#FF9500`；正文文字与背景对比度 ≥ 4.5:1，标题/图标 ≥ 3:1（白字透明度不低于 0.6，正文不低于 0.75）。
+- 底部控件必须避开系统导航条（用 `.expandSafeArea` / 安全区内布局，默认不扩展到底部导航条区域）。
