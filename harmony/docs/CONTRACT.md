@@ -96,6 +96,8 @@ harmony/
 │       │   │   └── CandleViewModel.ets
 │       │   ├── component/
 │       │   │   ├── PrivacyGate.ets
+│       │   │   ├── CandleMath.ets
+│       │   │   ├── CandleRenderer.ets
 │       │   │   ├── CandleCanvas.ets
 │       │   │   └── MiniCandle.ets
 │       │   └── pages/

@@ -269,7 +269,8 @@ def check_w2() -> Result:
     return verdict("W2", hits, "无 TODO / 待实现 / 暂不支持 / 先不 / 简化版",
                    "实际：无占位实现", f"约定标记 TODO(待确认)：{accepted_text}")
 def check_w4() -> Result:
-    targets = [("CandleCanvas", ETS + "component/CandleCanvas.ets", 400),
+    targets = [("CandleRenderer", ETS + "component/CandleRenderer.ets", 400),
+               ("CandleCanvas", ETS + "component/CandleCanvas.ets", 90),
                ("CandleMath", ETS + "component/CandleMath.ets", 80),
                ("CandlePalette", ETS_PALETTE_REL, 100),
                ("CandleViewModel", ETS + "viewmodel/CandleViewModel.ets", 200)]

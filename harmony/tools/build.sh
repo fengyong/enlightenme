@@ -30,6 +30,10 @@ export PATH="$PATH:$DEVECO_APP/Contents/sdk/default/openharmony/toolchains"
 
 cd "$(dirname "$0")/.."
 
+echo "▶ 类型检查（tsc，比 ArkTS 编译器更严，能抓出返回值类型写错这类问题）…"
+./tools/preview.sh --check >/dev/null
+echo "  ✔ 通过"
+
 echo "▶ 构建 entry HAP …"
 "$DEVECO_APP/Contents/tools/hvigor/bin/hvigorw" \
   --mode module -p product=default -p module=entry@default \

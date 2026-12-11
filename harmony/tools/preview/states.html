@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>烛火状态分支校对</title>
+<style>
+  body { margin:0; background:#111; font-family: -apple-system, "PingFang SC", sans-serif; }
+  #row { display:flex; gap:6px; padding:6px; transform-origin: top left; }
+  .cell canvas { display:block; }
+  .cap { color:#aaa; font-size:13px; padding:5px 2px; }
+</style>
+</head>
+<body>
+<div id="row"></div>
+<script type="module">
+import { CandleRenderer } from './out/CandleRenderer.js';
+import { CandlePalette } from './out/CandlePalette.js';
+
+const W = 393, H = 852;
+const BOTTOM_RESERVE = 224;
+const TOP_RESERVE = 99;
+const DPR = 2;
+const T0 = 12345.6;
+
+function baseParams(over) {
+  return Object.assign({
+    level: 0.5, isLit: true, burnProgress: 0.15, isPaused: false,
+    palette: CandlePalette.palette('champagne'),
+    bottomReserve: BOTTOM_RESERVE, topReserve: TOP_RESERVE,
+    isDying: false, width: W, height: H
+  }, over || {});
+}
+
+const variants = [
+  {
+    title: '熄灭后 0.6s · 余烟',
+    build: (r) => {
+      r.draw(baseParams(), T0);
+      r.draw(baseParams({ isLit: false }), T0 + 0.6);
+    }
+  },
+  {
+    title: '渐弱熄灭 0.6s（fade 0.5）',
+    build: (r) => {
+      r.draw(baseParams({ isDying: false }), T0);
+      r.draw(baseParams({ isDying: true }), T0 + 0.6);
+    }
+  },
+  {
+    title: '暂停（火焰冻结在 t=0）',
+    build: (r) => {
+      r.draw(baseParams({ isPaused: true }), T0);
+    }
+  },
+  {
+    title: '燃尽进度 1.0 · 矮蜡烛',
+    build: (r) => {
+      r.draw(baseParams({ burnProgress: 1.0, level: 0.3 }), T0);
+    }
+  }
+];
+
+const row = document.getElementById('row');
+for (const v of variants) {
+  const cell = document.createElement('div');
+  const cv = document.createElement('canvas');
+  cv.width = W * DPR; cv.height = H * DPR;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.scale(DPR, DPR);
+  const renderer = new CandleRenderer(ctx);
+  v.build(renderer);
+  cell.appendChild(cv);
+  const cap = document.createElement('div');
+  cap.className = 'cap';
+  cap.textContent = v.title;
+  cell.appendChild(cap);
+  row.appendChild(cell);
+}
+const scale = Math.min(1, (window.innerWidth - 12) / (variants.length * (W + 6)));
+row.style.transform = 'scale(' + scale + ')';
+</script>
+</body>
+</html>
