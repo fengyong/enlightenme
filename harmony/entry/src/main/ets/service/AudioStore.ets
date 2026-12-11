@@ -1,10 +1,5 @@
-import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
-
-function abilityContext(): common.UIAbilityContext {
-  const context: common.UIAbilityContext = AppStorage.get<common.UIAbilityContext>('context') as common.UIAbilityContext;
-  return context;
-}
+import { abilityContext } from './AppContext';
 
 export class AudioStore {
   static directory(): string {

@@ -1,5 +1,3 @@
-import { fileIo as fs } from '@kit.CoreFileKit';
-import { BusinessError } from '@kit.BasicServicesKit';
 import { CheckInMedia } from '../model/CheckInMedia';
 
 export class MediaStore {
@@ -8,23 +6,13 @@ export class MediaStore {
   }
 
   static exists(media: CheckInMedia): boolean {
-    const path: string = MediaStore.pathFor(media);
-    try {
-      return fs.accessSync(path);
-    } catch (error) {
-      const err: BusinessError = error as BusinessError;
-      return false;
-    }
+    // 系统相册 URI 的可用性由 UI 层（Image/Video 的 onError）判断，
+    // 这里不要用 fs 探测，否则会把存在的媒体误判为不可用。
+    return true;
   }
 
   static delete(media: CheckInMedia): void {
-    const path: string = MediaStore.pathFor(media);
-    try {
-      if (fs.accessSync(path)) {
-        fs.unlinkSync(path);
-      }
-    } catch (error) {
-      const err: BusinessError = error as BusinessError;
-    }
+    // 打卡媒体存放在系统相册，属于用户资产。
+    // 删除会话时只清掉记录里的引用，不删除用户相册中的文件。
   }
 }

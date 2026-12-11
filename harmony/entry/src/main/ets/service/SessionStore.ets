@@ -1,11 +1,6 @@
-import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { CandleSession } from '../model/CandleSession';
-
-function abilityContext(): common.UIAbilityContext {
-  const context: common.UIAbilityContext = AppStorage.get<common.UIAbilityContext>('context') as common.UIAbilityContext;
-  return context;
-}
+import { abilityContext } from './AppContext';
 
 function sessionsPath(): string {
   const path: string = abilityContext().filesDir + '/candle_sessions.json';
@@ -30,12 +25,11 @@ export class SessionStore {
     }
     try {
       const text: string = fs.readTextSync(path);
-      const parsed: Object = JSON.parse(text) as Object;
-      if (!Array.isArray(parsed)) {
+      const list: CandleSession[] = JSON.parse(text) as CandleSession[];
+      if (!Array.isArray(list)) {
         this.sessions = [];
         return;
       }
-      const list: CandleSession[] = parsed as CandleSession[];
       list.sort((a: CandleSession, b: CandleSession): number => b.createdAt - a.createdAt);
       this.sessions = list;
     } catch (error) {
