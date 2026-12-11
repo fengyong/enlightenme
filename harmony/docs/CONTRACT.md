@@ -34,6 +34,9 @@
 
 ```
 harmony/
+├── build-profile.json5
+├── hvigorfile.ts
+├── oh-package.json5
 ├── AppScope/
 │   ├── app.json5
 │   └── resources/base/
@@ -77,6 +80,7 @@ harmony/
 │       │       └── CheckInDetail.ets
 │       └── resources/base/
 │           ├── element/string.json
+│           ├── element/color.json      # start_window_background
 │           ├── media/                  # app_icon.png（entry 层也要一份）
 │           └── profile/main_pages.json
 └── docs/                              # 本文档与任务说明，不参与编译
@@ -281,7 +285,17 @@ export class CandleViewModel {
 | Playback | `pages/Playback` | 进度条 + 播放/停止 + 倍率 + 查看打卡 |
 | CheckInDetail | `pages/CheckInDetail` | 全屏查看打卡照片/视频 |
 
-`main_pages.json` 必须列出以上 6 个页面。
+`main_pages.json` **只列已存在的页面**；每创建一个页面文件，就往 `src` 里加一条对应路径。
+（早期版本要求「6 个页面一次性全列」是错的——列出尚未创建的页面会在构建/运行期报找不到页面。）
+
+工程根目录还必须有三份文件（缺一不可，缺了 hvigor 无法构建）：
+
+```
+harmony/
+├── build-profile.json5     # app.products + modules
+├── hvigorfile.ts           # export { appTasks } from '@ohos/hvigor-ohos-plugin';
+└── oh-package.json5        # 根级依赖声明
+```
 
 ## 6. 权限与隐私
 

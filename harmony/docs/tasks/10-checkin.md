@@ -6,6 +6,8 @@
 
 ### `pages/CheckIn.ets`
 
+> 创建页面后，**必须**把 `pages/CheckIn` 加进 `entry/src/main/resources/base/profile/main_pages.json` 的 `src` 数组。
+
 对应 iOS `EnlightenMe/Views/CheckInView.swift`：
 
 - 黑底

@@ -3,6 +3,14 @@
     {
       "name": "EntryAbility_label",
       "value": "声波蜡烛"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "声波蜡烛主页面"
+    },
+    {
+      "name": "module_desc",
+      "value": "声波蜡烛 · 烛火随环境声摇曳的计时蜡烛"
     }
   ]
 }

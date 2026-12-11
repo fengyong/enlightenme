@@ -21,6 +21,8 @@
 
 ### 2. `pages/History.ets`
 
+> 创建页面后，**必须**把 `pages/History` 与 `pages/Playback` 加进 `entry/src/main/resources/base/profile/main_pages.json` 的 `src` 数组。
+
 对应 iOS `EnlightenMe/Views/HistoryView.swift` + `CheckInCalendarView.swift`：
 
 - 顶部：**打卡日历**（每月网格）

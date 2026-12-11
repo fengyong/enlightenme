@@ -2,6 +2,23 @@
 
 **依赖**：无 ｜ **产出**：`harmony/` 可编译可安装的空壳 App
 
+> ✅ **状态：已完成（由执行模型产出，验收方补全 5 处后合入）**
+>
+> 执行模型产出的部分（已验收通过）：`AppScope/app.json5`、`AppScope/resources/base/element/string.json`（app_name = 声波蜡烛）、
+> `entry/src/main/module.json5`（deviceTypes 仅 phone）、`entry/src/main/resources/base/element/string.json`、
+> `entry/src/main/ets/entryability/EntryAbility.ets`、`entry/src/main/ets/pages/Index.ets` 占位页、1024×1024 图标。
+>
+> 验收方补正的 5 处：
+> 1. **缺根级三件套**（`build-profile.json5` / `hvigorfile.ts` / `oh-package.json5`）→ 已补，缺了 hvigor 无法构建
+> 2. `entry/hvigorfile.ts` 用了 `export default { system, plugins }` → **不是 DevEco 标准写法，会导致构建失败** → 改为 `export { hapTasks } from '@ohos/hvigor-ohos-plugin';`
+> 3. `entry/build-profile.json5` 的 target 缺 `runtimeOS: "HarmonyOS"` → 已补
+> 4. `module.json5` 缺 `description` / `startWindowIcon` / `startWindowBackground` → 已补，并新增 `resources/base/element/color.json`
+> 5. `main_pages.json` 一次性列了 6 个页面但只存在 1 个 → 改为**只列已存在的页面**，每建一页加一条（这是契约本身的修正，不是模型的错）
+>
+> 另外补强：`EntryAbility.onCreate` 里写入 `AppStorage.setOrCreate('context', this.context)`（任务 02 的服务层要靠它拿沙箱路径），`loadContent` 与状态栏设置都加了错误回调。
+>
+> **下一个任务从 02 开始。**
+
 ## 必须完成
 
 1. 创建 DevEco Studio 工程，根目录就是 `harmony/`：

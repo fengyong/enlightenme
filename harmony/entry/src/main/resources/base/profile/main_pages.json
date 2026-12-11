@@ -1,10 +1,5 @@
 {
   "src": [
-    "pages/Index",
-    "pages/BurnSettings",
-    "pages/CheckIn",
-    "pages/History",
-    "pages/Playback",
-    "pages/CheckInDetail"
+    "pages/Index"
   ]
 }

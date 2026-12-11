@@ -27,6 +27,8 @@
 
 ### `pages/BurnSettings.ets`
 
+> 创建页面后，**必须**把 `pages/BurnSettings` 加进 `entry/src/main/resources/base/profile/main_pages.json` 的 `src` 数组。
+
 - 顶部标题「设置」
 - 第一块：燃烧时长选择（5/10/15/20/30/45/60/90 分钟），用 `Slider` + `step` 或 `Picker` 滚轮，选中即生效
 - 第二块：蜡烛颜色，4 个迷你蜡烛横排（`MiniCandle`），选中态高亮，下方显示配色名
