@@ -11,6 +11,14 @@
     {
       "name": "module_desc",
       "value": "声波蜡烛 · 烛火随环境声摇曳的计时蜡烛"
+    },
+    {
+      "name": "permission_microphone_reason",
+      "value": "用于感知环境音量以驱动烛火，并录制燃烧过程的声音。"
+    },
+    {
+      "name": "permission_accelerometer_reason",
+      "value": "用于判断手机是否翻面朝下，翻面时自动暂停燃烧。"
     }
   ]
 }
