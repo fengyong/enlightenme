@@ -30,6 +30,14 @@ export PATH="$PATH:$DEVECO_APP/Contents/sdk/default/openharmony/toolchains"
 
 cd "$(dirname "$0")/.."
 
+# 增量编译会跳过未改动的文件，可能掩盖旧文件里的编译错误。
+# 改动面比较大或怀疑有陈旧错误时，用 ./tools/build.sh --clean 做一次全量编译。
+if [ "$1" = "--clean" ]; then
+  shift
+  echo "▶ 清理构建产物 …"
+  rm -rf entry/build .hvigor build
+fi
+
 echo "▶ 类型检查（tsc，比 ArkTS 编译器更严，能抓出返回值类型写错这类问题）…"
 ./tools/preview.sh --check >/dev/null
 echo "  ✔ 通过"

@@ -13,8 +13,8 @@ export struct MiniCandle {
 
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
-  @State private width: number = 0;
-  @State private height: number = 0;
+  @State private canvasWidth: number = 0;
+  @State private canvasHeight: number = 0;
 
   private onPaletteChanged(): void {
     this.draw();
@@ -25,8 +25,8 @@ export struct MiniCandle {
       .width('100%')
       .height('100%')
       .onAreaChange((_old: Area, area: Area) => {
-        this.width = Number(area.width);
-        this.height = Number(area.height);
+        this.canvasWidth = Number(area.width);
+        this.canvasHeight = Number(area.height);
         this.draw();
       })
       .onReady(() => {
@@ -35,8 +35,8 @@ export struct MiniCandle {
   }
 
   private draw(): void {
-    const w: number = this.width;
-    const h: number = this.height;
+    const w: number = this.canvasWidth;
+    const h: number = this.canvasHeight;
     if (w <= 0 || h <= 0) {
       return;
     }

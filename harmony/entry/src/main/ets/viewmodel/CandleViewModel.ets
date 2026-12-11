@@ -71,8 +71,14 @@ export class CandleViewModel {
   private pausedByMotion: boolean = false;
 
   constructor() {
-    this.store.load();
-    this.sessions = this.store.sessions;
+    try {
+      this.store.load();
+      this.sessions = this.store.sessions;
+    } catch (error) {
+      // 极端情况下（宿主上下文还没就绪）读不到历史，不应让页面崩掉。
+      console.error(`读取历史记录失败：${(error as Error).message}`);
+      this.sessions = [];
+    }
     this.loadSettings();
     this.remaining = this.totalDuration;
 
@@ -387,6 +393,14 @@ export class CandleViewModel {
       });
     } catch (error) {
       console.error(`获取窗口失败：${(error as Error).message}`);
+    }
+  }
+
+  /** 重新读取本地设置（从设置页返回时调用）。 */
+  reloadSettings(): void {
+    this.loadSettings();
+    if (this.phase === 'idle') {
+      this.remaining = this.totalDuration;
     }
   }
 

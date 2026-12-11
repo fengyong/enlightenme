@@ -44,9 +44,8 @@ export class AudioEngine {
       encodingType: audio.AudioEncodingType.ENCODING_TYPE_RAW
     };
     const capturerInfo: audio.AudioCapturerInfo = {
-      usage: audio.StreamUsage.STREAM_USAGE_VOICE_COMMUNICATION,
-      sourceType: audio.SourceType.SOURCE_TYPE_VOICE_COMMUNICATION,
-      rendererFlags: 0
+      source: audio.SourceType.SOURCE_TYPE_VOICE_COMMUNICATION,
+      capturerFlags: 0
     };
     const options: audio.AudioCapturerOptions = {
       streamInfo: streamInfo,
@@ -64,7 +63,7 @@ export class AudioEngine {
       const err: BusinessError = error as BusinessError;
       console.error(`启动麦克风采集失败：${err.code} ${err.message}`);
       await this.release();
-      throw error;
+      throw new Error(`启动麦克风采集失败：${err.code} ${err.message}`);
     }
   }
 
