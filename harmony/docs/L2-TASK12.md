@@ -84,14 +84,28 @@
 
 ---
 
-## 四、素材产出
+## 四、A3 三项的实测数据
+
+| 项 | 判据 | 实测 | 结论 |
+|---|---|---|---|
+| 冷启动到首页 | ≤ 2 秒（首屏不做重活） | `aa start` 发起 → 系统 `NotifyCompleteFirstFrameDrawing` = **0.238 秒**（ArkCompiler 报 `app cold start just finished` 在 2.09 秒，是 ArkTS 运行时后台收尾，不影响首帧） | ✅ |
+| 切后台再回前台 | 倒计时要按时间戳重算，不能靠累加 | 点燃后 29:57（墙钟 01:57:29）→ 按 Home 切后台 40 秒 → 切回 29:09（墙钟 01:58:17）。**实耗 48 秒，倒计时正好减 48 秒**，燃烧态与麦克风采集都还在 | ✅ |
+| 退出页面清理资源 | 定时器 / 传感器 / 播放器都要停 | `Index.aboutToDisappear` → `vm.dispose()`（停倒计时 + 释放麦克风 + 停传感器）；`Playback.aboutToDisappear` → `engine.dispose()`（释放 AVPlayer / AudioRenderer）；`CandleCanvas.aboutToDisappear` → `renderer.dispose()`；火苗渐弱的 `setTimeout` 本轮也补了清理 | ✅ |
+
+> 后台恢复为什么能对上：`CandleViewModel.tick()` 每 500ms 用 `Date.now() - burnStartMs` 重算剩余时间，
+> 暂停时长在 `resume()` 里补回 `burnStartMs`。后台期间定时器被系统节流甚至停掉，
+> 回来后一拍就按真实时间戳纠正，不会累积漂移。
+
+---
+
+## 五、素材产出
 
 - **全流程视频**：`harmony/docs/assets/l2-task12-flow.mp4`（由 32 张 1280×2832 截图按时间轴合成，720×1593 / 12fps）
 - **商店截图**：`harmony/store-screenshots/` 6 张 1080×1920 JPEG
 
 ---
 
-## 五、本次仍未闭环的项（需真机 / 云调试）
+## 六、本次仍未闭环的项（需真机 / 云调试）
 
 | 项 | 原因 | 建议 |
 |---|---|---|
@@ -105,7 +119,7 @@
 
 ---
 
-## 六、复现命令
+## 七、复现命令
 
 ```bash
 HDC=/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc
