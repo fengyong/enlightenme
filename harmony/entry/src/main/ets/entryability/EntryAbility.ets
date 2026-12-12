@@ -58,14 +58,22 @@ export default class EntryAbility extends UIAbility {
    * 清理没有对应会话的孤儿录音。
    *
    * 只在进程刚启动时做：此时不可能有正在进行的录音，删的都是上次异常退出留下的残骸。
+   *
+   * ⚠️ 两种情况必须跳过：
+   * 1. 索引文件解析失败（`loadFailed`）——此时的「空列表」不代表真的没有会话；
+   * 2. 存在损坏索引的留存副本（`candle_sessions.corrupt.json`）——说明历史上丢过索引，
+   *    现在的会话列表不一定完整，「没被引用」不等于「是孤儿」。
+   *    这两种情况下宁可让沙箱里多留几个文件，也不能删掉用户的录音。
    */
   private cleanupOrphanRecordings(): void {
     try {
+      if (SessionStore.hasQuarantinedIndex()) {
+        console.info('存在损坏的会话索引副本，跳过孤儿录音清理');
+        return;
+      }
       const store: SessionStore = new SessionStore();
       store.load();
       if (store.loadFailed) {
-        // ⚠️ 历史文件存在但解析失败：此时的「空列表」不代表真的没有会话，
-        // 直接清理会把用户所有录音删光，宁可先留着。
         console.error('历史记录解析失败，跳过孤儿录音清理');
         return;
       }
