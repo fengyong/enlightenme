@@ -368,9 +368,10 @@ struct Index {
           .fontColor('#000000')
           .backgroundColor('#FF9500')
           .borderRadius(26)
-          // 点燃是异步的（等权限 + 开麦）：这段时间里按钮禁用，
-          // 避免连点开出两个采集器。
-          .enabled(!this.vm.starting)
+          // 点燃是异步的（等权限 + 开麦），这段时间按钮文案变成「正在点燃…」。
+          // ⚠️ 刻意不用 .enabled(false)：ArkUI 的禁用态会把整个按钮（含文字）
+          // 一起压暗，黑字橙底掉到 2:1 上下，违反正文对比度 ≥ 4.5:1 的要求。
+          // 防连点由 ViewModel 的 starting 重入锁负责（已实测拦得住）。
           .onClick(() => {
             this.handleIgnite();
           })
@@ -405,7 +406,7 @@ struct Index {
     .width('100%')
   }
 
-  /** 麦克风权限提示（自绘弹窗，不用系统 AlertDialog）。 */
+  /** 麦克风提示（自绘弹窗，不用系统 AlertDialog）。 */
   @Builder
   permissionDialog() {
     Stack({ alignContent: Alignment.Center }) {
@@ -416,11 +417,13 @@ struct Index {
         .opacity(0.72)
 
       Column({ space: 16 }) {
-        Text('需要麦克风权限')
+        Text(this.vm.permissionAlertReason === 'busy' ? '麦克风暂时不可用' : '需要麦克风权限')
           .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor('#FFFFFF')
-        Text('请在系统设置中允许使用麦克风，以感知环境音量。')
+        Text(this.vm.permissionAlertReason === 'busy' ?
+          '可能正被其它应用占用，请稍后重新开始燃烧。' :
+          '请在系统设置中允许使用麦克风，以感知环境音量。')
           .fontSize(14)
           .fontColor('rgba(255,255,255,0.85)')
           .textAlign(TextAlign.Center)
@@ -435,18 +438,21 @@ struct Index {
             .onClick(() => {
               this.vm.showPermissionAlert = false;
             })
-          Button('去设置')
-            .layoutWeight(1)
-            .height(44)
-            .fontSize(15)
-            .fontWeight(FontWeight.Bold)
-            .fontColor('#000000')
-            .backgroundColor('#FF9500')
-            .borderRadius(22)
-            .onClick(() => {
-              this.vm.showPermissionAlert = false;
-              this.openAppSettings();
-            })
+          // 麦克风被占用时去系统设置也没用，只留一个「取消」。
+          if (this.vm.permissionAlertReason !== 'busy') {
+            Button('去设置')
+              .layoutWeight(1)
+              .height(44)
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#000000')
+              .backgroundColor('#FF9500')
+              .borderRadius(22)
+              .onClick(() => {
+                this.vm.showPermissionAlert = false;
+                this.openAppSettings();
+              })
+          }
         }
         .width('100%')
       }

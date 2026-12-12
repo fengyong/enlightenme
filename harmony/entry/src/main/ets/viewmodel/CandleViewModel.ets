@@ -51,6 +51,12 @@ export class CandleViewModel {
   /** 麦克风不可用时置 true，页面弹提示。 */
   showPermissionAlert: boolean = false;
   /**
+   * 麦克风提示的原因。
+   * - permission：权限没拿到 → 引导用户去系统设置开权限；
+   * - busy：权限是有的，但麦克风被别的应用占着 → 去设置也没用，得让用户稍后重试。
+   */
+  permissionAlertReason: 'permission' | 'busy' = 'permission';
+  /**
    * 正在点燃（等权限 + 开麦）。
    *
    * 点燃是异步的：在这段时间里 phase 仍然是 idle，界面上「点燃蜡烛」按钮还能再点。
@@ -164,6 +170,7 @@ export class CandleViewModel {
     const context: common.UIAbilityContext = abilityContext();
     const granted: boolean = await this.audio.requestPermission(context);
     if (!granted) {
+      this.permissionAlertReason = 'permission';
       this.showPermissionAlert = true;
       return;
     }
@@ -348,7 +355,9 @@ export class CandleViewModel {
       await this.audio.start();
     } catch (error) {
       // 麦克风起不来（多半是被别的应用占着）：提示用户，燃烧继续但没有声音输入。
+      // ⚠️ 这里不能弹「需要麦克风权限」——权限是有的，去系统设置开权限也没用。
       console.error(`恢复麦克风采集失败：${(error as Error).message}`);
+      this.permissionAlertReason = 'busy';
       this.showPermissionAlert = true;
     }
   }
