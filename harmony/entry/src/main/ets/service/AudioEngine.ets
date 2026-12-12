@@ -22,6 +22,8 @@ export class AudioEngine {
   onBuffer?: (pcm: ArrayBuffer) => void;
 
   private capturer: audio.AudioCapturer | undefined = undefined;
+  /** 正在进行的采集器释放动作；start() 会先等它结束，避免新旧采集器同时占用麦克风。 */
+  private releasing: Promise<void> | undefined = undefined;
   private mapper: LevelMapper = new LevelMapper();
 
   /** 采样率：16kHz 单声道，兼顾电平灵敏度与文件体积（32KB/s）。 */
@@ -34,6 +36,13 @@ export class AudioEngine {
 
   /** 开始采集。重复调用是安全的。 */
   async start(): Promise<void> {
+    if (this.capturer !== undefined) {
+      return;
+    }
+    // 等上一个采集器彻底释放，再开新的：
+    // 「刚暂停就继续」时旧采集器还在收尾，两个采集器会同时抢麦克风（mic busy）。
+    const pending: Promise<void> = this.releasing ?? Promise.resolve();
+    await pending;
     if (this.capturer !== undefined) {
       return;
     }
@@ -54,11 +63,13 @@ export class AudioEngine {
 
     try {
       const capturer: audio.AudioCapturer = await audio.createAudioCapturer(options);
+      // ⚠️ 必须先赋值再 start：start 失败时 catch 里的 release() 才拿得到这个采集器，
+      // 否则它永远不会被释放，麦克风一直被占着（下次点燃直接 mic busy）。
+      this.capturer = capturer;
       capturer.on('readData', (buffer: ArrayBuffer) => {
         this.handleBuffer(buffer);
       });
       await capturer.start();
-      this.capturer = capturer;
     } catch (error) {
       const err: BusinessError = error as BusinessError;
       console.error(`启动麦克风采集失败：${err.code} ${err.message}`);
@@ -71,25 +82,38 @@ export class AudioEngine {
   async stop(): Promise<void> {
     const capturer: audio.AudioCapturer | undefined = this.capturer;
     this.capturer = undefined;
-    if (capturer === undefined) {
-      return;
-    }
+    // 释放动作串行化：后一次 stop 会排在前面那次之后，
+    // start() 通过 this.releasing 等到这里，保证同一时刻只有一个采集器。
+    const previous: Promise<void> = this.releasing ?? Promise.resolve();
+    const job: Promise<void> = previous.then(async (): Promise<void> => {
+      if (capturer === undefined) {
+        return;
+      }
+      try {
+        await capturer.stop();
+      } catch (error) {
+        const err: BusinessError = error as BusinessError;
+        console.error(`停止麦克风采集失败：${err.code} ${err.message}`);
+      }
+      try {
+        capturer.off('readData');
+      } catch (error) {
+        console.error(`解绑 readData 失败：${(error as Error).message}`);
+      }
+      try {
+        await capturer.release();
+      } catch (error) {
+        const err: BusinessError = error as BusinessError;
+        console.error(`释放麦克风采集失败：${err.code} ${err.message}`);
+      }
+    });
+    this.releasing = job;
     try {
-      await capturer.stop();
-    } catch (error) {
-      const err: BusinessError = error as BusinessError;
-      console.error(`停止麦克风采集失败：${err.code} ${err.message}`);
-    }
-    try {
-      capturer.off('readData');
-    } catch (error) {
-      console.error(`解绑 readData 失败：${(error as Error).message}`);
-    }
-    try {
-      await capturer.release();
-    } catch (error) {
-      const err: BusinessError = error as BusinessError;
-      console.error(`释放麦克风采集失败：${err.code} ${err.message}`);
+      await job;
+    } finally {
+      if (this.releasing === job) {
+        this.releasing = undefined;
+      }
     }
   }
 
@@ -109,10 +133,15 @@ export class AudioEngine {
    * 运行在音频线程，只做算术，不做 IO。
    */
   private handleBuffer(buffer: ArrayBuffer): void {
-    if (buffer.byteLength < 2) {
+    const byteLength: number = buffer.byteLength;
+    // S16LE 每帧 2 字节。万一拿到奇数长度的帧，截掉多余的 1 字节：
+    // 否则 new Int16Array 会抛 RangeError，而且是在音频线程回调里抛，没人接得住。
+    const usable: number = byteLength - (byteLength % 2);
+    if (usable < 2) {
       return;
     }
-    const samples: Int16Array = new Int16Array(buffer);
+    // 第三个参数是「元素个数」，不是字节数。
+    const samples: Int16Array = new Int16Array(buffer, 0, usable / 2);
     let sum: number = 0;
     for (let i: number = 0; i < samples.length; i++) {
       const value: number = samples[i] / 32768;
@@ -122,7 +151,8 @@ export class AudioEngine {
     const mapped: number = this.mapper.map(rms);
 
     if (this.onBuffer !== undefined) {
-      this.onBuffer(buffer);
+      // 落盘字节数必须是偶数，否则后面的采样会整体错位半个字节。
+      this.onBuffer(usable === byteLength ? buffer : buffer.slice(0, usable));
     }
     if (this.onEnvelope !== undefined) {
       this.onEnvelope(mapped, Date.now());

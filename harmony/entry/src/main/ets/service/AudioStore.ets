@@ -27,6 +27,37 @@ export class AudioStore {
     }
   }
 
+  /**
+   * 删除没有对应会话的孤儿录音文件，返回删除数量。
+   *
+   * 孤儿从哪来：录音中途退出进程、点亮失败后残留等。
+   * 这些文件没有任何会话引用，用户在界面上也看不到，只能定期清掉，
+   * 否则沙箱里的录音只增不减。
+   *
+   * ⚠️ 只能在「确定没有正在进行的录音」时调用（进程刚启动时最安全）。
+   */
+  static purgeOrphans(keep: string[]): number {
+    const dir: string = AudioStore.directory();
+    const names: string[] = fs.listFileSync(dir);
+    let removed: number = 0;
+    for (let i: number = 0; i < names.length; i++) {
+      const name: string = names[i];
+      if (!name.endsWith('.wav')) {
+        continue;
+      }
+      if (keep.indexOf(name) >= 0) {
+        continue;
+      }
+      try {
+        fs.unlinkSync(AudioStore.pathFor(name));
+        removed = removed + 1;
+      } catch (error) {
+        console.error(`删除孤儿录音失败：${name}`);
+      }
+    }
+    return removed;
+  }
+
   static totalSize(): number {
     const dir: string = AudioStore.directory();
     const names: string[] = fs.listFileSync(dir);

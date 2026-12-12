@@ -300,6 +300,7 @@ export class CandleViewModel {
   sessions: CandleSession[] = [];
   showPermissionAlert: boolean = false;
   showCheckIn: boolean = false;
+  starting: boolean = false;        // 点燃进行中（等权限 + 开麦），用于挡住连点
 
   readonly totalDuration: number;
   readonly progress: number;
@@ -320,6 +321,29 @@ export class CandleViewModel {
 - 配色 id 写 `Preferences`（key `candlePaletteID`）。
 - 会话列表写 `filesDir/candle_sessions.json`（JSON 数组，按 `createdAt` 倒序）。
 - 倒计时用 `setInterval(500)`，暂停/结束时必须 `clearInterval`。
+
+### 4.1 状态机不变量（2026-12-12 深度复核后补）
+
+这几条是踩过坑之后写下来的，**改状态机时必须一起遵守**：
+
+1. **点燃必须加 in-flight 锁**：`ignite()` 全程异步（等权限 → 开麦），
+   这段时间 `phase` 仍是 `'idle'`，界面上的「点燃蜡烛」还能再点。
+   连点会开出两个 `AudioCapturer`、把正在写的录音 `finish()` 掉，并弹出假的「需要麦克风权限」。
+   → 用 `starting` 标志加锁，界面同时把按钮 `enabled(false)`。
+2. **计时器记账必须同步完成**：`pause()` / `resume()` 里
+   `stopCountdown()` / `startCountdown()` 与状态字段要一起**同步**改完，
+   `await audio.stop()` / `await audio.start()` 放在其后。
+   如果放在 `await` 之后，快速「暂停→继续」时两条链并发推进，
+   定时器会被永久清掉——界面显示在烧、时间轴却停了，蜡烛再也烧不完。
+3. **`isFaceDown` 要跟着 `reset()` 一起复位**：`MotionObserver.stop()` 只改它自己那份、
+   **不回调** `onFaceDownChanged`，所以 ViewModel 这边必须自己清零，
+   否则熄火后 `isFaceDown` 永久卡在 `true`：点蜡身暂停失灵、燃烧中屏幕不再常亮。
+   （iOS 侧靠 `@Published` 自动传播，鸿蒙侧没有这个机制。）
+4. **状态切换前先同步释放 `this.capturer`**：`AudioEngine.stop()` 里要把
+   `this.capturer = undefined` 放在第一个 `await` 之前，
+   否则「刚暂停就继续」时新旧采集器会同时抢麦克风（mic busy）。
+5. **失败路径不留孤儿文件**：点燃失败时把已写进内容的 `.wav` 删掉；
+   进程启动时清理没有对应会话的残留录音（`AudioStore.purgeOrphans`）。
 
 ## 5. 页面职责
 

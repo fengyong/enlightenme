@@ -31,7 +31,15 @@ export class AudioWriter {
       fs.writeSync(this.fd, header);
     } catch (error) {
       console.error(`创建 WAV 文件失败：${(error as Error).message}`);
-      this.fd = -1;
+      // openSync 成功但写占位头失败时，文件描述符会泄漏，必须在这里关掉。
+      if (this.fd >= 0) {
+        try {
+          fs.closeSync(this.fd);
+        } catch (closeError) {
+          console.error(`关闭 WAV 文件失败：${(closeError as Error).message}`);
+        }
+        this.fd = -1;
+      }
     }
   }
 
@@ -63,12 +71,7 @@ export class AudioWriter {
     this.flush();
     const bytes: number = this.dataBytes;
     if (this.fd >= 0) {
-      try {
-        const header: ArrayBuffer = AudioWriter.buildWavHeader(bytes, this.sampleRate);
-        fs.writeSync(this.fd, header, { offset: 0, length: 44 });
-      } catch (error) {
-        console.error(`回写 WAV 头失败：${(error as Error).message}`);
-      }
+      this.rewriteHeader(bytes);
       try {
         fs.closeSync(this.fd);
       } catch (error) {
@@ -77,6 +80,58 @@ export class AudioWriter {
       this.fd = -1;
     }
     return bytes;
+  }
+
+  /**
+   * 回写真实长度的 WAV 头。
+   *
+   * ⚠️ 必须先把文件指针归零再写：`writeSync` 的 `offset` 参数在不同实现里语义并不统一
+   * （`WriteOptions` 的文档写的是「当前 filePointer + offset」，而 `writeSync` 自己的
+   * 注释写的是「文件内的绝对位置」）。不归零就写，头会被追加到文件末尾，
+   * 录出来的 WAV 长度字段是 0，通用播放器（Audacity / QuickTime / Windows 播放器）
+   * 会认为音频长度为 0 而放不出声音。归零之后两种解释都落在文件开头。
+   *
+   * 实测：不归零时产出的文件头 RIFF 长度 = 36、data 长度 = 0，
+   * 而实际 PCM 有 1.8MB——正是这个坑。
+   */
+  private rewriteHeader(bytes: number): void {
+    const header: ArrayBuffer = AudioWriter.buildWavHeader(bytes, this.sampleRate);
+    try {
+      fs.lseek(this.fd, 0, fs.WhenceType.SEEK_SET);
+      fs.writeSync(this.fd, header, { offset: 0, length: 44 });
+    } catch (error) {
+      console.error(`回写 WAV 头失败（带偏移）：${(error as Error).message}`);
+      // 兜底：不带参数写，从当前指针（已归零）开始写。
+      try {
+        fs.lseek(this.fd, 0, fs.WhenceType.SEEK_SET);
+        fs.writeSync(this.fd, header);
+      } catch (fallbackError) {
+        console.error(`回写 WAV 头失败（不带偏移）：${(fallbackError as Error).message}`);
+        return;
+      }
+    }
+    if (!this.verifyHeader(bytes)) {
+      console.error('WAV 头回写后校验不通过，录音文件的长度字段可能不可用');
+    }
+  }
+
+  /** 读回文件头，确认长度字段确实写对了。 */
+  private verifyHeader(bytes: number): boolean {
+    try {
+      fs.lseek(this.fd, 0, fs.WhenceType.SEEK_SET);
+      const probe: ArrayBuffer = new ArrayBuffer(44);
+      const read: number = fs.readSync(this.fd, probe, { length: 44 });
+      if (read < 44) {
+        return false;
+      }
+      const view: DataView = new DataView(probe);
+      const riffSize: number = view.getUint32(4, true);
+      const dataSize: number = view.getUint32(40, true);
+      return riffSize === 36 + bytes && dataSize === bytes;
+    } catch (error) {
+      console.error(`校验 WAV 头失败：${(error as Error).message}`);
+      return false;
+    }
   }
 
   /** 丢弃当前文件（不写头）。 */

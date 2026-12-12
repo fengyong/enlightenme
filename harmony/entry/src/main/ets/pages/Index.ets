@@ -41,7 +41,11 @@ struct Index {
 
   aboutToAppear(): void {
     // 把 ViewModel 放进 AppStorage，设置页与首页共用同一个实例。
+    // ⚠️ setOrCreate 不会覆盖已存在的键：首页被销毁重建时，AppStorage 里
+    // 还是旧实例，设置页/历史页就会操作旧对象（改配色对首页不生效）。
+    // 所以先 setOrCreate 保证键存在，再用 set 强制覆盖。
     AppStorage.setOrCreate('candleVm', this.vm);
+    AppStorage.set('candleVm', this.vm);
     this.vm.reloadSettings();
     // 熄灭后跳转到打卡页
     this.vm.onCheckIn = (): void => {
@@ -50,6 +54,11 @@ struct Index {
       });
     };
     this.refreshPrivacyState();
+  }
+
+  onPageShow(): void {
+    // 从后台回到前台、或从别的页面返回：按当前状态重新设置屏幕常亮。
+    this.vm.applyIdleTimer();
   }
 
   aboutToDisappear(): void {
@@ -351,7 +360,7 @@ struct Index {
             this.showPrivacyGate = true;
           })
       } else if (this.vm.phase === 'idle') {
-        Button('点燃蜡烛')
+        Button(this.vm.starting ? '正在点燃…' : '点燃蜡烛')
           .width('100%')
           .height(50)
           .fontSize(17)
@@ -359,6 +368,9 @@ struct Index {
           .fontColor('#000000')
           .backgroundColor('#FF9500')
           .borderRadius(26)
+          // 点燃是异步的（等权限 + 开麦）：这段时间里按钮禁用，
+          // 避免连点开出两个采集器。
+          .enabled(!this.vm.starting)
           .onClick(() => {
             this.handleIgnite();
           })

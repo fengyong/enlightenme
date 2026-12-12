@@ -511,6 +511,9 @@ class PcmAudioPlayer {
     }
     this.position = Math.max(0, Math.floor(fromSeconds * this.sampleRate));
     this.playing = true;
+    // ⚠️ 必须把文件指针挪到对应位置：fill() 是从当前文件位置顺序读的，
+    // 不定位的话声音永远从头开始播，和画面全程对不上。
+    this.seekFile(this.dataOffset + this.position * this.frameBytes);
     renderer.start().catch((err: BusinessError) => {
       console.error(`启动 PCM 播放失败：${err.code} ${err.message}`);
     });

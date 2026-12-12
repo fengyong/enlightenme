@@ -62,4 +62,16 @@ export class SessionStore {
     this.sessions = remaining;
     writeSessions(this.sessions);
   }
+
+  /** 被会话引用着的录音文件名（用于清理孤儿录音）。 */
+  referencedAudioNames(): string[] {
+    const names: string[] = [];
+    for (let i: number = 0; i < this.sessions.length; i++) {
+      const name: string | undefined = this.sessions[i].audioFileName;
+      if (name !== undefined && name.length > 0) {
+        names.push(name);
+      }
+    }
+    return names;
+  }
 }

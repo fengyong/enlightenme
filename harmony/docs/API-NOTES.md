@@ -111,9 +111,36 @@ import { fileIo as fs } from '@kit.CoreFileKit';
 // 写：fd 用完必须 close
 const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE);
 // fs.writeSync(file.fd, arrayBuffer);              // 追加
-// fs.writeSync(file.fd, header, { offset: 0, length: 44 });  // 回写文件头（offset 是「文件内写入位置」）
+// 回写文件头见下面的「⚠️ 回写文件头必须先归零」
 fs.closeSync(file);
 ```
+
+### ⚠️ 回写文件头必须先 `lseek` 归零
+
+`WriteOptions.offset` 的语义在 SDK 里**两处文档自相矛盾**：
+
+| 出处 | 措辞 |
+|---|---|
+| `WriteOptions.offset` 字段注释（`@ohos.file.fs.d.ts:5741`） | Start position of the file to write (**current filePointer plus offset**) |
+| `writeSync()` 自己的 `@param` 注释（`@ohos.file.fs.d.ts:3624`） | **offset**: start position to write the data **in the file**, in bytes |
+
+写 PCM 时文件指针已经被推到文件末尾，两种解释都落不到文件开头：
+按前者会追加到文件尾，按后者……实测也没写进去（`writeSync` 抛异常被 catch 吞掉）。
+
+**实测（模拟器，HarmonyOS 7.0.0）**：只写 `fs.writeSync(fd, header, { offset: 0, length: 44 })`，
+产出的文件 `RIFF` 长度 = 36、`data` 长度 = 0，而实际 PCM 有 1.8 MB ——
+标准读取器（`afinfo`）读出来是 `estimated duration: 0.000000 sec / audio bytes: 0`，**放不出声音**。
+
+**正确写法**：先 `fs.lseek(fd, 0, fs.WhenceType.SEEK_SET)` 把文件指针归零，再带 `offset: 0` 写。
+**归零之后「绝对位置」和「filePointer + offset」两种解释都落在 0**，不依赖任何一版文档的措辞。
+
+```ts
+fs.lseek(fd, 0, fs.WhenceType.SEEK_SET);          // 归零
+fs.writeSync(fd, header, { offset: 0, length: 44 });
+// 建议再回读 44 字节校验一下长度字段
+```
+
+> `fs` 模块**没有** `lseekSync`，`fs.lseek(fd, offset, whence?)` 是同步的，返回新位置（`@since 11`）。
 
 44 字节 WAV 头（PCM / 单声道 / 16bit / 16000Hz）：
 
@@ -141,7 +168,7 @@ function buildWavHeader(dataBytes: number, sampleRate: number): ArrayBuffer {
 }
 ```
 
-流程：开始时写 44 字节占位头 → 持续写 PCM → 结束时用 `fs.writeSync(fd, header, {offset: 0, length: 44})` 回写真实长度。
+流程：开始时写 44 字节占位头 → 持续写 PCM → 结束时 **`lseek` 归零后**回写真实长度 → 回读校验。
 
 **如果回写失败**，允许退化为存 `.pcm` 裸文件并用 `AudioRenderer` RAW 模式播放（见第 6 节）——但必须在交付说明里写明走了哪条路。
 

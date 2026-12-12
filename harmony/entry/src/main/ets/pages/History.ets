@@ -395,12 +395,14 @@ struct History {
         .textAlign(TextAlign.Center)
         .backgroundColor(cell.isToday ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0)')
       Row({ space: 2 }) {
-        ForEach(cell.dots, (color: string) => {
+        ForEach(cell.dots, (color: string, index: number) => {
           Circle()
             .width(5)
             .height(5)
             .fill(color)
-        }, (color: string) => color)
+          // ⚠️ key 不能用颜色本身：同一天用同一配色打卡两次会有两个相同 key，
+          // 框架会按「同 key 即同一元素」处理，圆点会少一个。用位置拼出唯一 key。
+        }, (color: string, index: number) => `${cell.key}dot${index}`)
       }
       .height(6)
     }

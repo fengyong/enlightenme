@@ -45,6 +45,16 @@ struct Playback {
     this.engine.dispose();
   }
 
+  /**
+   * 页面被盖住（跳去打卡详情）或 App 切到后台：暂停回放。
+   *
+   * router.pushUrl 只会隐藏源页面、不会销毁它，所以这里必须靠 onPageHide 收尾，
+   * 否则用户在看打卡照片时，背景里的录音还在放。
+   */
+  onPageHide(): void {
+    this.engine.pause();
+  }
+
   /** 按路由参数找到会话并载入回放引擎。 */
   private loadSession(): void {
     let id: string = '';

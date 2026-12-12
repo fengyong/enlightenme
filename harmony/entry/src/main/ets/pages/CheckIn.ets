@@ -36,6 +36,18 @@ struct CheckIn {
     this.isPageVisible = false;
   }
 
+  /**
+   * 系统返回键 / 返回手势：按「跳过」处理。
+   *
+   * ⚠️ 打卡页只有「跳过」和「保存打卡」两个出口。用返回键直接退出的话，
+   * 跳过/保存都不会执行，ViewModel 里的 showCheckIn 永远不复位，
+   * 屏幕常亮就一直开着（耗电）。
+   */
+  onBackPress(): boolean {
+    this.skip();
+    return true;
+  }
+
   /** 取共享的 ViewModel；取不到就临时建一个。 */
   private viewModel(): CandleViewModel {
     const vm: CandleViewModel | undefined = AppStorage.get<CandleViewModel>(VM_KEY);

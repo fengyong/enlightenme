@@ -50,6 +50,13 @@ export class CandleViewModel {
   sessions: CandleSession[] = [];
   /** 麦克风不可用时置 true，页面弹提示。 */
   showPermissionAlert: boolean = false;
+  /**
+   * 正在点燃（等权限 + 开麦）。
+   *
+   * 点燃是异步的：在这段时间里 phase 仍然是 idle，界面上「点燃蜡烛」按钮还能再点。
+   * 不加这把锁，连点两次会开出两个采集器、并把第一次的录音掐断。
+   */
+  starting: boolean = false;
   /** 熄灭后是否弹打卡页。 */
   showCheckIn: boolean = false;
   /** 待打卡的会话。 */
@@ -124,6 +131,22 @@ export class CandleViewModel {
 
   /** 点燃蜡烛。 */
   async ignite(): Promise<void> {
+    // 防连点：第一次 ignite 还在等权限/开麦时 phase 仍是 idle，按钮还能再点。
+    // 第二次调用会另开一个采集器（第一个泄漏）、并把正在写的录音 finish 掉，
+    // 结果是整场燃烧没有声音，还弹一个假的「需要麦克风权限」。
+    if (this.starting || this.phase === 'burning') {
+      return;
+    }
+    this.starting = true;
+    try {
+      await this.doIgnite();
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  /** 点燃的实际流程（由 ignite 加锁后调用）。 */
+  private async doIgnite(): Promise<void> {
     // 上架红线：未同意隐私政策前不得申请任何权限，直接返回。
     let accepted: boolean = false;
     try {
@@ -150,7 +173,7 @@ export class CandleViewModel {
       await this.audio.start();
     } catch (error) {
       // 启动失败：丢弃刚建的录音文件（没录到内容会被自动删除），不进入燃烧态。
-      this.recorder.finish();
+      this.discardRecording();
       console.error(`启动麦克风采集失败：${(error as Error).message}`);
       this.showPermissionAlert = true;
       return;
@@ -170,6 +193,20 @@ export class CandleViewModel {
     });
     this.startCountdown();
     this.updateIdleTimer();
+  }
+
+  /**
+   * 丢弃本次录音：不留孤儿文件。
+   *
+   * 点燃失败时录音器已经开了文件，如果已经写进去过内容，
+   * 光 finish() 只会把文件留在沙箱里（没有对应会话记录），越攒越多。
+   */
+  private discardRecording(): void {
+    const session: CandleSession = this.recorder.finish();
+    if (session.audioFileName !== undefined && session.audioFileName.length > 0) {
+      AudioStore.delete(session.audioFileName);
+    }
+    this.recording = false;
   }
 
   /** 熄灭（手动结束燃烧）。 */
@@ -263,6 +300,13 @@ export class CandleViewModel {
     this.audio.onLevel = undefined;
     this.motion.onFaceDownChanged = undefined;
     this.recording = false;
+    this.starting = false;
+    this.isFaceDown = false;
+  }
+
+  /** 按当前状态重新设置屏幕常亮（回到前台时由页面调用）。 */
+  applyIdleTimer(): void {
+    this.updateIdleTimer();
   }
 
   /** 暂停燃烧。 */
@@ -274,10 +318,14 @@ export class CandleViewModel {
     this.pauseStartMs = Date.now();
     // 先记账再停采集，保证暂停时段不计入时间轴。
     this.recorder.markPause(this.pauseStartMs);
-    await this.audio.stop();
+    // ⚠️ 倒计时必须在这里同步停掉，不能放在 await 之后：
+    // 「暂停→继续」快速连点时，pause 的 stopCountdown 可能晚于 resume 的
+    // startCountdown 执行，定时器就被永久清掉——界面显示在烧，时间轴却停了，
+    // 蜡烛再也烧不完，也不会自动弹打卡页。
     this.stopCountdown();
     this.level = 0;
     this.updateIdleTimer();
+    await this.audio.stop();
   }
 
   /** 恢复燃烧：把暂停时长补回剩余时间。 */
@@ -292,9 +340,16 @@ export class CandleViewModel {
     this.pauseStartMs = 0;
     this.isPaused = false;
     this.recorder.markResume(now);
-    await this.audio.start();
+    // 同上：先同步起表，再异步开麦，保证时间轴不会被并发操作打乱。
     this.startCountdown();
     this.updateIdleTimer();
+    try {
+      await this.audio.start();
+    } catch (error) {
+      // 麦克风起不来（多半是被别的应用占着）：提示用户，燃烧继续但没有声音输入。
+      console.error(`恢复麦克风采集失败：${(error as Error).message}`);
+      this.showPermissionAlert = true;
+    }
   }
 
   /** 燃尽或熄灭：收尾并弹出打卡页。 */
@@ -327,6 +382,10 @@ export class CandleViewModel {
     this.pauseStartMs = 0;
     this.pausedByMotion = false;
     this.isPaused = false;
+    // ⚠️ 翻面状态必须一起复位：MotionObserver.stop() 只改它自己那份，不会回调，
+    // 这里不复位的话 isFaceDown 会永远卡在 true——之后点蜡身暂停失灵，
+    // 燃烧中屏幕也不再常亮。
+    this.isFaceDown = false;
     this.recording = false;
     this.motion.stop();
   }
