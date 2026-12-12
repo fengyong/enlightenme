@@ -135,6 +135,7 @@ export class CandleViewModel {
     // 第二次调用会另开一个采集器（第一个泄漏）、并把正在写的录音 finish 掉，
     // 结果是整场燃烧没有声音，还弹一个假的「需要麦克风权限」。
     if (this.starting || this.phase === 'burning') {
+      console.info('点燃进行中，忽略重复点击');
       return;
     }
     this.starting = true;

@@ -16,9 +16,18 @@ function writeSessions(sessions: CandleSession[]): void {
 
 export class SessionStore {
   sessions: CandleSession[] = [];
+  /**
+   * 上次 load() 是否读到了完整可用的历史。
+   *
+   * ⚠️ 这条标志是「清理孤儿录音」的安全闸：文件存在但解析失败时，
+   * sessions 会被兜底成空数组，这时候如果还按「没有会话引用的文件都是孤儿」
+   * 去清理，就会把用户所有录音删光。解析失败时必须跳过清理。
+   */
+  loadFailed: boolean = false;
 
   load(): void {
     const path: string = sessionsPath();
+    this.loadFailed = false;
     if (!fs.accessSync(path)) {
       this.sessions = [];
       return;
@@ -28,12 +37,15 @@ export class SessionStore {
       const list: CandleSession[] = JSON.parse(text) as CandleSession[];
       if (!Array.isArray(list)) {
         this.sessions = [];
+        this.loadFailed = true;
         return;
       }
       list.sort((a: CandleSession, b: CandleSession): number => b.createdAt - a.createdAt);
       this.sessions = list;
     } catch (error) {
+      console.error(`读取历史记录失败：${(error as Error).message}`);
       this.sessions = [];
+      this.loadFailed = true;
     }
   }
 

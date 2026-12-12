@@ -63,6 +63,12 @@ export default class EntryAbility extends UIAbility {
     try {
       const store: SessionStore = new SessionStore();
       store.load();
+      if (store.loadFailed) {
+        // ⚠️ 历史文件存在但解析失败：此时的「空列表」不代表真的没有会话，
+        // 直接清理会把用户所有录音删光，宁可先留着。
+        console.error('历史记录解析失败，跳过孤儿录音清理');
+        return;
+      }
       const removed: number = AudioStore.purgeOrphans(store.referencedAudioNames());
       if (removed > 0) {
         console.info(`清理了 ${removed} 个没有对应记录的录音文件`);
