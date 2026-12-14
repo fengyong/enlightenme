@@ -3,11 +3,12 @@ import SwiftUI
 struct HistoryView: View {
     @ObservedObject var viewModel: CandleViewModel
     @State private var pendingDelete: CandleSession?
+    @State private var displayedMonth = CheckInCalendarView.currentMonthStart()
 
     var body: some View {
         List {
             Section {
-                CheckInCalendarView(sessions: viewModel.sessions)
+                CheckInCalendarView(sessions: viewModel.sessions, displayedMonth: $displayedMonth)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)

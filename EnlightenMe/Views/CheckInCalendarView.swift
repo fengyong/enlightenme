@@ -10,14 +10,23 @@ struct CheckInCalendarView: View {
     let sessions: [CandleSession]
 
     /// 当前展示的月份。
-    @State private var displayedMonth: Date = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
+    /// 由 HistoryView 持有：放在 List 行内部的 @State 在月份切换导致行高变化时有可能被重建，
+    /// 表现为月份切不动；放在父视图里更稳。
+    @Binding var displayedMonth: Date
 
     /// 固定周日为一周起点，跟系统日历的阅读习惯一致。
     private var calendar: Calendar {
-        var calendar = Calendar.current
+        var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "zh_CN")
+        calendar.timeZone = .current
         calendar.firstWeekday = 1
         return calendar
+    }
+
+    static func currentMonthStart() -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar.dateInterval(of: .month, for: Date())?.start ?? Date()
     }
 
     /// 打卡记录按天分组，key 为当天零点。
@@ -33,6 +42,7 @@ struct CheckInCalendarView: View {
     private var monthTitle: String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
+        formatter.calendar = calendar
         formatter.dateFormat = "yyyy年M月"
         return formatter.string(from: displayedMonth)
     }
@@ -53,16 +63,6 @@ struct CheckInCalendarView: View {
         return stride(from: 0, to: cells.count, by: 7).map {
             Array(cells[$0..<min($0 + 7, cells.count)])
         }
-    }
-
-    /// 是否已经在看当前月（再往后没有意义）。
-    private var isCurrentMonth: Bool {
-        calendar.isDate(displayedMonth, equalTo: Date(), toGranularity: .month)
-    }
-
-    /// 当前月月初（用于限制翻页不越界到未来）。
-    private var currentMonthStart: Date {
-        calendar.dateInterval(of: .month, for: Date())?.start ?? Date()
     }
 
     var body: some View {
@@ -114,11 +114,10 @@ struct CheckInCalendarView: View {
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(isCurrentMonth ? .white.opacity(0.2) : .white.opacity(0.6))
+                    .foregroundStyle(.white.opacity(0.6))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .disabled(isCurrentMonth)
             .accessibilityLabel("下个月")
         }
     }
@@ -184,9 +183,9 @@ struct CheckInCalendarView: View {
     }
 
     private func shiftMonth(_ offset: Int) {
-        guard let next = calendar.date(byAdding: .month, value: offset, to: displayedMonth) else { return }
-        // 不允许翻到未来
-        displayedMonth = next > currentMonthStart ? currentMonthStart : next
+        guard let next = calendar.date(byAdding: .month, value: offset, to: displayedMonth),
+              let monthStart = calendar.dateInterval(of: .month, for: next)?.start else { return }
+        displayedMonth = monthStart
     }
 
     /// 星期表头，固定中文（跟 App 的中文界面一致，不跟随系统语言）。
