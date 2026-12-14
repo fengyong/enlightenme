@@ -55,8 +55,7 @@ struct CandleView: View {
                     drawScene(in: &context, size: size, t: 0)
                 }
             } else if needsTimeline {
-                // 火焰不需要 120Hz：30fps 已经足够顺滑，同时把持续燃烧的功耗压下来。
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                TimelineView(.animation) { timeline in
                     Canvas { context, size in
                         drawScene(in: &context, size: size, t: timeline.date.timeIntervalSinceReferenceDate)
                     }

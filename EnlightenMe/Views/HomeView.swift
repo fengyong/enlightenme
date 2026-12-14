@@ -90,7 +90,7 @@ struct HomeView: View {
                     ), palette: Binding(
                         get: { viewModel.palette },
                         set: { viewModel.updatePalette($0) }
-                    ), isBurning: viewModel.phase == .burning)
+                    ), burnStatus: viewModel.burnStatus)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                 }

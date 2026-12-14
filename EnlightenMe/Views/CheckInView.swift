@@ -8,11 +8,13 @@ struct CheckInView: View {
 
     @State private var pickerType: CameraPicker.MediaType?
     @State private var capturedImage: UIImage?
-    @State private var capturedVideoURL: URL?
+    /// 已写入本地、等待用户确认的打卡媒体；重拍/关闭弹窗时需要清理。
+    @State private var previewMedia: CheckInMedia?
     @State private var showPermissionAlert = false
     @State private var showSaveError = false
-    /// 写入本地是同步的，但按钮要等 sheet 关闭；防止连点写出两份媒体。
+    /// 防止「保存打卡」连点重复 attach。
     @State private var isSaving = false
+    @State private var didSubmit = false
 
     var body: some View {
         NavigationStack {
@@ -22,7 +24,7 @@ struct CheckInView: View {
                 VStack(spacing: 28) {
                     Spacer()
 
-                    if hasPreview {
+                    if previewMedia != nil {
                         previewPanel
                     } else {
                         VStack(spacing: 10) {
@@ -61,7 +63,7 @@ struct CheckInView: View {
 
                     Spacer()
 
-                    if hasPreview {
+                    if previewMedia != nil {
                         Button("保存打卡") {
                             saveCheckIn()
                         }
@@ -100,30 +102,30 @@ struct CheckInView: View {
                 }
                 .ignoresSafeArea()
             }
+            .onDisappear {
+                cleanupPendingMediaIfNeeded()
+            }
         }
-    }
-
-    private var hasPreview: Bool {
-        capturedImage != nil || capturedVideoURL != nil
     }
 
     @ViewBuilder
     private var previewPanel: some View {
         VStack(spacing: 18) {
-            if let image = capturedImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxHeight: 380)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-            } else if let url = capturedVideoURL {
-                VideoPreview(url: url)
-                    .frame(height: 380)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+            if let media = previewMedia {
+                if media.kind == .photo, let image = capturedImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 380)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                } else if media.kind == .video, let url = MediaStore.url(for: media) {
+                    VideoPreview(url: url)
+                        .frame(height: 380)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                }
             }
             Button("重拍") {
-                capturedImage = nil
-                capturedVideoURL = nil
+                discardPendingMedia()
             }
             .font(.subheadline)
             .buttonStyle(.glass)
@@ -159,29 +161,48 @@ struct CheckInView: View {
     }
 
     private func handleCapture(image: UIImage?, videoURL: URL?) {
-        capturedImage = image
-        capturedVideoURL = videoURL
+        discardPendingMedia()
+        if let image = image {
+            guard let media = MediaStore.savePhoto(image) else {
+                showSaveError = true
+                return
+            }
+            capturedImage = image
+            previewMedia = media
+        } else if let url = videoURL {
+            guard let media = MediaStore.saveVideo(at: url) else {
+                showSaveError = true
+                return
+            }
+            capturedImage = nil
+            previewMedia = media
+        }
     }
 
-    /// 用户确认后才真正落盘；重拍/关闭弹窗都不会留下无记录的媒体文件。
+    /// 用户确认后才挂到会话；媒体在拍摄回来时就已落到 App 沙盒，
+    /// 所以不依赖相机返回的临时视频 URL，取消时由 onDisappear 清理。
     private func saveCheckIn() {
-        guard !isSaving else { return }
+        guard !isSaving, let media = previewMedia else { return }
         isSaving = true
-        if let image = capturedImage {
-            guard let media = MediaStore.savePhoto(image) else {
-                isSaving = false
-                showSaveError = true
-                return
-            }
-            onSave(media)
-        } else if let url = capturedVideoURL {
-            guard let media = MediaStore.saveVideo(at: url) else {
-                isSaving = false
-                showSaveError = true
-                return
-            }
-            onSave(media)
+        didSubmit = true
+        onSave(media)
+    }
+
+    private func discardPendingMedia() {
+        if let media = previewMedia {
+            MediaStore.delete(media)
         }
+        previewMedia = nil
+        capturedImage = nil
+        isSaving = false
+        didSubmit = false
+    }
+
+    private func cleanupPendingMediaIfNeeded() {
+        guard !didSubmit, let media = previewMedia else { return }
+        MediaStore.delete(media)
+        previewMedia = nil
+        capturedImage = nil
     }
 }
 

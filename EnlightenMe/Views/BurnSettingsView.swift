@@ -4,7 +4,7 @@ import SwiftUI
 struct BurnSettingsView: View {
     @Binding var minutes: Int
     @Binding var palette: CandlePalette
-    let isBurning: Bool
+    @ObservedObject var burnStatus: BurnStatusMonitor
 
     @Environment(\.dismiss) private var dismiss
 
@@ -49,7 +49,20 @@ struct BurnSettingsView: View {
                     }
 
                     Section {
-                        Text(isBurning
+                        if burnStatus.isRecording {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(Color.red)
+                                    .frame(width: 6, height: 6)
+                                    .shadow(color: Color.red.opacity(0.7), radius: 3)
+                                    .accessibilityHidden(true)
+                                Text("录音中")
+                                    .font(.footnote.weight(.medium))
+                                    .foregroundStyle(.white.opacity(0.85))
+                            }
+                            .listRowBackground(Color.white.opacity(0.06))
+                        }
+                        Text(burnStatus.isBurning
                              ? "正在燃烧中，时长修改会立即影响本次燃烧；颜色随时可换。"
                              : "修改后会自动记住，下次打开 App 依然有效。")
                             .font(.footnote)

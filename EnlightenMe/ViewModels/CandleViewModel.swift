@@ -29,6 +29,8 @@ final class CandleViewModel: ObservableObject {
     @Published var activeAlert: AppAlert?
     /// 正在等待权限/启动麦克风。防止连点导致两次 ignite 并发。
     @Published private(set) var isStarting = false
+    /// 给设置页等次级界面观察的轻量状态，避免它们订阅整个 ViewModel（level 会高频刷新）。
+    let burnStatus = BurnStatusMonitor()
     @Published var showCheckIn = false
     @Published var checkinSession: CandleSession?
     @Published private(set) var sessions: [CandleSession] = []
@@ -102,6 +104,17 @@ final class CandleViewModel: ObservableObject {
                 guard type == .began else { return }
                 Task { @MainActor in
                     self?.pauseForInterruption()
+                }
+            }
+            .store(in: &cancellables)
+
+        Publishers.CombineLatest3($phase, $isPaused, $isFaceDown)
+            .sink { [weak self] phase, paused, faceDown in
+                Task { @MainActor in
+                    self?.burnStatus.update(
+                        isBurning: phase == .burning,
+                        isRecording: phase == .burning && !paused && !faceDown
+                    )
                 }
             }
             .store(in: &cancellables)
@@ -350,5 +363,16 @@ enum AppAlert: Identifiable {
         case .audioFailure(let message): return "audio:" + message
         case .saveFailure(let message): return "save:" + message
         }
+    }
+}
+
+/// 只暴露「是否燃烧/是否录音」两个低频状态，供设置页等次级界面观察。
+final class BurnStatusMonitor: ObservableObject {
+    @Published private(set) var isBurning = false
+    @Published private(set) var isRecording = false
+
+    func update(isBurning: Bool, isRecording: Bool) {
+        if self.isBurning != isBurning { self.isBurning = isBurning }
+        if self.isRecording != isRecording { self.isRecording = isRecording }
     }
 }
