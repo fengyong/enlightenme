@@ -10,6 +10,11 @@ struct BurnSettingsView: View {
 
     private let options = [5, 10, 15, 20, 30, 45, 60, 90]
 
+    private static let privacyPolicyURL =
+        URL(string: "https://fengyong.github.io/enlightenme/appstore/privacy-policy.html")!
+    private static let supportURL =
+        URL(string: "https://fengyong.github.io/enlightenme/appstore/support.html")!
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -28,7 +33,7 @@ struct BurnSettingsView: View {
                         .listRowBackground(Color.white.opacity(0.06))
                     } header: {
                         Text("燃烧时长")
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(.white.opacity(0.6))
                     }
 
                     Section {
@@ -37,10 +42,10 @@ struct BurnSettingsView: View {
                             .listRowBackground(Color.white.opacity(0.06))
                     } header: {
                         Text("蜡烛颜色")
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(.white.opacity(0.6))
                     } footer: {
                         Text("左右滑动切换蜡烛；只改变蜡体颜色，火焰与光晕保持真实的烛火暖色。")
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(.white.opacity(0.6))
                     }
 
                     Section {
@@ -48,9 +53,22 @@ struct BurnSettingsView: View {
                              ? "正在燃烧中，时长修改会立即影响本次燃烧；颜色随时可换。"
                              : "修改后会自动记住，下次打开 App 依然有效。")
                             .font(.footnote)
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(.white.opacity(0.6))
                             .listRowBackground(Color.white.opacity(0.06))
                     }
+
+                    Section {
+                        Link(destination: Self.privacyPolicyURL) {
+                            aboutRow(title: "隐私政策", systemImage: "hand.raised")
+                        }
+                        Link(destination: Self.supportURL) {
+                            aboutRow(title: "支持与反馈", systemImage: "envelope")
+                        }
+                    } header: {
+                        Text("关于")
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                    .listRowBackground(Color.white.opacity(0.06))
                 }
                 .scrollContentBackground(.hidden)
             }
@@ -62,6 +80,20 @@ struct BurnSettingsView: View {
                     Button("完成") { dismiss() }
                 }
             }
+        }
+    }
+
+    private func aboutRow(title: String, systemImage: String) -> some View {
+        HStack {
+            Image(systemName: systemImage)
+                .foregroundStyle(.orange)
+                .frame(width: 22)
+            Text(title)
+                .foregroundStyle(.white.opacity(0.85))
+            Spacer()
+            Image(systemName: "arrow.up.right")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.4))
         }
     }
 

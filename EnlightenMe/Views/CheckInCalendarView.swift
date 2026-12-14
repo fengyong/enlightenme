@@ -10,14 +10,23 @@ struct CheckInCalendarView: View {
     let sessions: [CandleSession]
 
     /// 当前展示的月份。
-    @State private var displayedMonth: Date = Calendar.current.dateInterval(of: .month, for: Date())?.start ?? Date()
+    /// 由 HistoryView 持有：放在 List 行内部的 @State 在月份切换导致行高变化时有可能被重建，
+    /// 表现为月份切不动；放在父视图里更稳。
+    @Binding var displayedMonth: Date
 
     /// 固定周日为一周起点，跟系统日历的阅读习惯一致。
     private var calendar: Calendar {
-        var calendar = Calendar.current
+        var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "zh_CN")
+        calendar.timeZone = .current
         calendar.firstWeekday = 1
         return calendar
+    }
+
+    static func currentMonthStart() -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar.dateInterval(of: .month, for: Date())?.start ?? Date()
     }
 
     /// 打卡记录按天分组，key 为当天零点。
@@ -33,6 +42,7 @@ struct CheckInCalendarView: View {
     private var monthTitle: String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
+        formatter.calendar = calendar
         formatter.dateFormat = "yyyy年M月"
         return formatter.string(from: displayedMonth)
     }
@@ -41,7 +51,10 @@ struct CheckInCalendarView: View {
     private var weeks: [[Date?]] {
         guard let interval = calendar.dateInterval(of: .month, for: displayedMonth),
               let range = calendar.range(of: .day, in: .month, for: displayedMonth) else { return [] }
-        let leading = (calendar.component(.day, from: interval.start) - calendar.firstWeekday + 7) % 7
+        // interval.start 永远是当月 1 号，不能用它自身的「几号」算留白；
+        // 要用 1 号是星期几来对齐表头。
+        let firstWeekday = calendar.component(.weekday, from: interval.start)
+        let leading = (firstWeekday - calendar.firstWeekday + 7) % 7
         var cells: [Date?] = Array(repeating: nil, count: leading)
         for day in range {
             cells.append(calendar.date(byAdding: .day, value: day - 1, to: interval.start))
@@ -52,16 +65,6 @@ struct CheckInCalendarView: View {
         }
     }
 
-    /// 是否已经在看当前月（再往后没有意义）。
-    private var isCurrentMonth: Bool {
-        calendar.isDate(displayedMonth, equalTo: Date(), toGranularity: .month)
-    }
-
-    /// 当前月月初（用于限制翻页不越界到未来）。
-    private var currentMonthStart: Date {
-        calendar.dateInterval(of: .month, for: Date())?.start ?? Date()
-    }
-
     var body: some View {
         VStack(spacing: 10) {
             header
@@ -70,7 +73,7 @@ struct CheckInCalendarView: View {
                 ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
                     Text(symbol)
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(.white.opacity(0.6))
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -101,7 +104,7 @@ struct CheckInCalendarView: View {
                 Image(systemName: "chevron.left")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white.opacity(0.6))
-                    .frame(width: 32, height: 32)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("上个月")
@@ -111,11 +114,10 @@ struct CheckInCalendarView: View {
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(isCurrentMonth ? .white.opacity(0.2) : .white.opacity(0.6))
-                    .frame(width: 32, height: 32)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .disabled(isCurrentMonth)
             .accessibilityLabel("下个月")
         }
     }
@@ -137,8 +139,11 @@ struct CheckInCalendarView: View {
                         )
                     dots(for: entries)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(dayAccessibilityLabel(date: date, checkinCount: entries.count))
             } else {
                 Color.clear.frame(height: 34)
+                    .accessibilityHidden(true)
             }
         }
         .frame(maxWidth: .infinity)
@@ -165,13 +170,22 @@ struct CheckInCalendarView: View {
     /// 有打卡的日子亮一些，今天更亮，没有记录的日子压暗。
     private func dayTextColor(day: Date, hasCheckin: Bool) -> Color {
         if isToday(day) { return .white }
-        return hasCheckin ? .white.opacity(0.85) : .white.opacity(0.35)
+        return hasCheckin ? .white.opacity(0.85) : .white.opacity(0.6)
+    }
+
+    private func dayAccessibilityLabel(date: Date, checkinCount: Int) -> String {
+        let month = calendar.component(.month, from: date)
+        let day = calendar.component(.day, from: date)
+        var label = "\(month)月\(day)日"
+        if isToday(date) { label += "，今天" }
+        if checkinCount > 0 { label += "，\(checkinCount) 次打卡" }
+        return label
     }
 
     private func shiftMonth(_ offset: Int) {
-        guard let next = calendar.date(byAdding: .month, value: offset, to: displayedMonth) else { return }
-        // 不允许翻到未来
-        displayedMonth = next > currentMonthStart ? currentMonthStart : next
+        guard let next = calendar.date(byAdding: .month, value: offset, to: displayedMonth),
+              let monthStart = calendar.dateInterval(of: .month, for: next)?.start else { return }
+        displayedMonth = monthStart
     }
 
     /// 星期表头，固定中文（跟 App 的中文界面一致，不跟随系统语言）。

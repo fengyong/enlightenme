@@ -35,3 +35,4 @@ targets:
       - path: EnlightenMe
     resources:
       - path: EnlightenMe/Assets.xcassets
+      - path: EnlightenMe/PrivacyInfo.xcprivacy

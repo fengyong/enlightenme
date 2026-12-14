@@ -22,18 +22,17 @@ struct HomeView: View {
                                bottomReserve: controlHeight + safeAreaBottom,
                                topReserve: safeAreaTop + 40,
                                onTapBody: {
-                                   // 翻面朝下时暂停由姿态接管，点击不覆盖它
-                                   guard viewModel.phase == .burning, !viewModel.isFaceDown else { return }
-                                   viewModel.togglePause()
+                                   if viewModel.phase == .burning {
+                                       // 翻面朝下时暂停由姿态接管，点击不覆盖它
+                                       guard !viewModel.isFaceDown else { return }
+                                       viewModel.togglePause()
+                                   } else {
+                                       // 与「轻触点燃」文案一致：空闲时点蜡烛本体也能点燃
+                                       viewModel.ignite()
+                                   }
                                },
                                onTapFlame: {
-                                   guard viewModel.phase == .burning, !isFlameDying else { return }
-                                   isFlameDying = true
-                                   Task { @MainActor in
-                                       try? await Task.sleep(for: .seconds(CandleView.flameFadeDuration))
-                                       isFlameDying = false
-                                       viewModel.extinguish()
-                                   }
+                                   startExtinguish()
                                },
                                isDying: isFlameDying)
                         .ignoresSafeArea()
@@ -137,6 +136,18 @@ struct HomeView: View {
         viewModel.updatePalette(next)
     }
 
+    /// 火苗先渐弱熄灭再收尾；点火苗和点「熄灭」按钮走同一条路径。
+    private func startExtinguish() {
+        guard viewModel.phase == .burning, !isFlameDying else { return }
+        isFlameDying = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(CandleView.flameFadeDuration))
+            isFlameDying = false
+            guard viewModel.phase == .burning else { return }
+            viewModel.extinguish()
+        }
+    }
+
     private var controls: some View {
         VStack(spacing: 12) {
             // 未点燃时也占位，保证点燃瞬间控件高度不变、蜡烛不跳位
@@ -171,9 +182,18 @@ struct HomeView: View {
                 .monospacedDigit()
                 .contentTransition(.numericText(countsDown: true))
                 .foregroundStyle(.orange)
-            Text(statusCaption)
-                .font(.caption)
-                .foregroundStyle(.orange)
+            HStack(spacing: 6) {
+                if viewModel.isRecording {
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 6, height: 6)
+                        .shadow(color: Color.red.opacity(0.7), radius: 3)
+                        .accessibilityHidden(true)
+                }
+                Text(statusCaption)
+            }
+            .font(.caption)
+            .foregroundStyle(.orange)
         }
     }
 
@@ -190,8 +210,9 @@ struct HomeView: View {
         case .burning:
             // 只有「姿态暂停且仍朝下」才提示翻回；手动暂停后翻面仍显示已暂停
             if viewModel.isPausedByMotion && viewModel.isFaceDown { return "已翻面 · 翻回手机继续" }
-            // 燃烧中不显示文案，但保留空行高度，避免暂停/继续时蜡烛跳位
-            return viewModel.isPaused ? "已暂停" : ""
+            if viewModel.isPaused { return "已暂停" }
+            // 录音指示灯：红点 + 文案，和暂停/翻面文案共用同一行，不改变控件高度。
+            return "录音中"
         }
     }
 
@@ -203,7 +224,8 @@ struct HomeView: View {
                 Button {
                     viewModel.ignite()
                 } label: {
-                    Label("点燃蜡烛", systemImage: "flame.fill")
+                    Label(viewModel.isStarting ? "正在点燃…" : "点燃蜡烛",
+                          systemImage: "flame.fill")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                 }
@@ -223,9 +245,10 @@ struct HomeView: View {
                     .controlSize(.large)
                     .buttonStyle(.glass)
                     .tint(.orange)
+                    .disabled(viewModel.isFaceDown)
 
                     Button {
-                        viewModel.extinguish()
+                        startExtinguish()
                     } label: {
                         Label("吾乃贤者", systemImage: "wind")
                             .font(.headline)

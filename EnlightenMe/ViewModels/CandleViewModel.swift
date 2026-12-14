@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import UIKit
+import AVFoundation
 
 @MainActor
 final class CandleViewModel: ObservableObject {
@@ -26,6 +27,8 @@ final class CandleViewModel: ObservableObject {
     /// 当前暂停是否由「手机翻面」触发——只有这种暂停才会在翻回时自动继续。
     @Published private(set) var isPausedByMotion = false
     @Published var activeAlert: AppAlert?
+    /// 正在等待权限/启动麦克风。防止连点导致两次 ignite 并发。
+    @Published private(set) var isStarting = false
     @Published var showCheckIn = false
     @Published var checkinSession: CandleSession?
     @Published private(set) var sessions: [CandleSession] = []
@@ -84,9 +87,21 @@ final class CandleViewModel: ObservableObject {
             .store(in: &cancellables)
 
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
-            .sink { _ in
+            .sink { [weak self] _ in
                 Task { @MainActor in
                     UIApplication.shared.isIdleTimerDisabled = false
+                    self?.pauseForInterruption()
+                }
+            }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
+            .sink { [weak self] notification in
+                let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                let type = rawType.flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
+                guard type == .began else { return }
+                Task { @MainActor in
+                    self?.pauseForInterruption()
                 }
             }
             .store(in: &cancellables)
@@ -101,10 +116,18 @@ final class CandleViewModel: ObservableObject {
         return String(format: "%02d:%02d", total / 60, total % 60)
     }
 
+    /// 当前是否正在录音。火焰渐弱期间仍算录音，暂停/翻面/切后台后会立刻变成 false。
+    var isRecording: Bool {
+        phase == .burning && !isPaused && !isFaceDown
+    }
+
     func ignite() {
+        guard phase == .idle, !isStarting else { return }
+        isStarting = true
         audio.requestPermission { [weak self] granted in
             Task { @MainActor in
                 guard let self = self else { return }
+                defer { self.isStarting = false }
                 guard granted else {
                     self.activeAlert = .microphonePermission
                     return
@@ -115,9 +138,11 @@ final class CandleViewModel: ObservableObject {
                     self.activeAlert = .audioFailure(self.audio.authorizationMessage ?? "请重试。")
                     return
                 }
-                self.recorder.start(format: self.audio.inputFormat, paletteID: self.palette.id)
+                let startedAt = Date()
+                self.recorder.start(format: self.audio.inputFormat, paletteID: self.palette.id,
+                                    startedAt: startedAt)
                 self.recording = true
-                self.burnStartDate = Date()
+                self.burnStartDate = startedAt
                 self.pauseStartDate = nil
                 self.isPausedByMotion = false
                 self.isPaused = false
@@ -291,6 +316,20 @@ final class CandleViewModel: ObservableObject {
             // 恢复失败时保留姿态标记，下次翻面还能再试
             if resume() { isPausedByMotion = false }
         }
+    }
+
+    /// 进入后台或收到音频中断时暂停。麦克风已被系统挂起时不能继续宣称正在燃烧。
+    private func pauseForInterruption() {
+        guard phase == .burning, !isPaused else { return }
+        isPausedByMotion = false
+        pause()
+    }
+
+    /// 进入历史等全屏次级页面时暂停，避免燃烧录音与历史回放争用音频会话。
+    func pauseIfBurning() {
+        guard phase == .burning, !isPaused else { return }
+        isPausedByMotion = false
+        pause()
     }
 
     /// 燃烧期间保持屏幕常亮；暂停或手机翻面朝下时交还给系统自动锁屏。

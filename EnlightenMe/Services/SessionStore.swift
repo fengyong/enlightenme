@@ -5,6 +5,11 @@ final class SessionStore {
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         return dir.appendingPathComponent("candle_sessions.json")
     }()
+    /// 解析失败的索引原文件改名保留在这里，避免被下一次保存覆盖。
+    private let corruptFileURL: URL = {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return dir.appendingPathComponent("candle_sessions.corrupt.json")
+    }()
 
     private(set) var sessions: [CandleSession] = []
     /// 磁盘上有会话文件但读不出来——历史记录已损坏。
@@ -16,12 +21,34 @@ final class SessionStore {
 
     func load() {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode([CandleSession].self, from: data) else {
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch {
             loadFailed = true
+            print("[SessionStore] 读取历史索引失败：\(error.localizedDescription)")
             return
         }
-        sessions = decoded.sorted { $0.createdAt > $1.createdAt }
+        do {
+            let decoded = try JSONDecoder().decode([CandleSession].self, from: data)
+            sessions = decoded.sorted { $0.createdAt > $1.createdAt }
+        } catch {
+            loadFailed = true
+            print("[SessionStore] 历史索引解析失败：\(error.localizedDescription)")
+            quarantineCorruptIndex()
+        }
+    }
+
+    /// 索引损坏时不要静默丢掉证据：改名为 corrupt 副本，下一次保存会写新的索引文件。
+    private func quarantineCorruptIndex() {
+        do {
+            if FileManager.default.fileExists(atPath: corruptFileURL.path) {
+                try FileManager.default.removeItem(at: corruptFileURL)
+            }
+            try FileManager.default.moveItem(at: fileURL, to: corruptFileURL)
+        } catch {
+            print("[SessionStore] 保留损坏的会话索引失败：\(error.localizedDescription)")
+        }
     }
 
     /// 三个写入方法都返回是否真的落盘；失败时内存状态回滚，保持与磁盘一致。

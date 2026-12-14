@@ -19,9 +19,11 @@ final class SessionRecorder {
     private var sessionID = UUID()
     private var audioFileName: String?
     private var paletteID: String?
+    /// 点燃时刻；历史记录的 createdAt 用它，而不是结束时刻。
+    private var startedAt = Date()
     private let writer = AudioFileWriter()
 
-    func start(format: AVAudioFormat?, paletteID: String? = nil) {
+    func start(format: AVAudioFormat?, paletteID: String? = nil, startedAt: Date = Date()) {
         lock.lock()
         samples.removeAll(keepingCapacity: true)
         origin = nil
@@ -33,6 +35,7 @@ final class SessionRecorder {
         sessionID = UUID()
         audioFileName = nil
         self.paletteID = paletteID
+        self.startedAt = startedAt
         guard let format else { return }
         let filename = "\(sessionID.uuidString).m4a"
         writer.start(url: AudioStore.directory.appendingPathComponent(filename), format: format)
@@ -87,6 +90,7 @@ final class SessionRecorder {
             audioFileName = nil
         }
         return CandleSession(id: sessionID,
+                             createdAt: startedAt,
                              duration: max(envelopeDuration, audioDuration),
                              sampleRate: sampleRate,
                              levels: levels,

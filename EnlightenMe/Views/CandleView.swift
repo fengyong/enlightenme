@@ -55,7 +55,8 @@ struct CandleView: View {
                     drawScene(in: &context, size: size, t: 0)
                 }
             } else if needsTimeline {
-                TimelineView(.animation) { timeline in
+                // 火焰不需要 120Hz：30fps 已经足够顺滑，同时把持续燃烧的功耗压下来。
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     Canvas { context, size in
                         drawScene(in: &context, size: size, t: timeline.date.timeIntervalSinceReferenceDate)
                     }
@@ -77,7 +78,7 @@ struct CandleView: View {
                 let flame = flameHitRect(in: geo.size)
                 let body = bodyHitRect(in: geo.size)
                 ZStack {
-                    if let onTapFlame {
+                    if isLit, let onTapFlame {
                         Color.clear
                             .contentShape(Rectangle())
                             .frame(width: flame.width, height: flame.height)
@@ -94,7 +95,9 @@ struct CandleView: View {
                             .position(x: body.midX, y: body.midY)
                             .onTapGesture { onTapBody() }
                             .accessibilityElement()
-                            .accessibilityLabel(isPaused ? "继续燃烧" : "暂停燃烧")
+                            .accessibilityLabel(isLit
+                                                ? (isPaused ? "继续燃烧" : "暂停燃烧")
+                                                : "点燃蜡烛")
                             .accessibilityAddTraits(.isButton)
                     }
                 }
