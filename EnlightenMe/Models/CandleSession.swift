@@ -33,6 +33,9 @@ struct CandleSession: Codable, Identifiable, Equatable {
     var formattedDate: String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        formatter.calendar = calendar
         formatter.dateFormat = "yyyy年M月d日 HH:mm"
         return formatter.string(from: createdAt)
     }

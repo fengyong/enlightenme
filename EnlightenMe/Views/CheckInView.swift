@@ -11,6 +11,8 @@ struct CheckInView: View {
     @State private var capturedVideoURL: URL?
     @State private var showPermissionAlert = false
     @State private var showSaveError = false
+    /// 写入本地是同步的，但按钮要等 sheet 关闭；防止连点写出两份媒体。
+    @State private var isSaving = false
 
     var body: some View {
         NavigationStack {
@@ -68,6 +70,7 @@ struct CheckInView: View {
                         .buttonStyle(.glassProminent)
                         .tint(.orange)
                         .padding(.bottom, 20)
+                        .disabled(isSaving)
                     }
                 }
                 .alert("保存打卡失败", isPresented: $showSaveError) {
@@ -162,14 +165,18 @@ struct CheckInView: View {
 
     /// 用户确认后才真正落盘；重拍/关闭弹窗都不会留下无记录的媒体文件。
     private func saveCheckIn() {
+        guard !isSaving else { return }
+        isSaving = true
         if let image = capturedImage {
             guard let media = MediaStore.savePhoto(image) else {
+                isSaving = false
                 showSaveError = true
                 return
             }
             onSave(media)
         } else if let url = capturedVideoURL {
             guard let media = MediaStore.saveVideo(at: url) else {
+                isSaving = false
                 showSaveError = true
                 return
             }
