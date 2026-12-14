@@ -22,18 +22,17 @@ struct HomeView: View {
                                bottomReserve: controlHeight + safeAreaBottom,
                                topReserve: safeAreaTop + 40,
                                onTapBody: {
-                                   // 翻面朝下时暂停由姿态接管，点击不覆盖它
-                                   guard viewModel.phase == .burning, !viewModel.isFaceDown else { return }
-                                   viewModel.togglePause()
+                                    if viewModel.phase == .burning {
+                                        // 翻面朝下时暂停由姿态接管，点击不覆盖它
+                                        guard !viewModel.isFaceDown else { return }
+                                        viewModel.togglePause()
+                                    } else {
+                                        // 与「轻触点燃」文案一致：空闲时点蜡烛本体也能点燃
+                                        viewModel.ignite()
+                                    }
                                },
                                onTapFlame: {
-                                   guard viewModel.phase == .burning, !isFlameDying else { return }
-                                   isFlameDying = true
-                                   Task { @MainActor in
-                                       try? await Task.sleep(for: .seconds(CandleView.flameFadeDuration))
-                                       isFlameDying = false
-                                       viewModel.extinguish()
-                                   }
+                                   startExtinguish()
                                },
                                isDying: isFlameDying)
                         .ignoresSafeArea()
@@ -95,15 +94,22 @@ struct HomeView: View {
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
                 }
-                .alert("需要麦克风权限", isPresented: $viewModel.showPermissionAlert) {
-                    Button("去设置") {
-                        if let url = URL(string: UIApplication.openSettingsURLString) {
-                            UIApplication.shared.open(url)
+                .alert(viewModel.permissionAlertReason == .audioBusy ? "麦克风暂时不可用" : "需要麦克风权限",
+                       isPresented: $viewModel.showPermissionAlert) {
+                    if viewModel.permissionAlertReason == .audioBusy {
+                        Button("好", role: .cancel) {}
+                    } else {
+                        Button("去设置") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
                         }
+                        Button("取消", role: .cancel) {}
                     }
-                    Button("取消", role: .cancel) {}
                 } message: {
-                    Text("请在系统设置中允许使用麦克风，以感知环境音量。")
+                    Text(viewModel.permissionAlertReason == .audioBusy
+                         ? "可能正被其他应用占用，或麦克风权限已关闭。请稍后重新点燃。"
+                         : "请在系统设置中允许使用麦克风，以感知环境音量。")
                 }
                 .sensoryFeedback(.impact(weight: .light), trigger: viewModel.phase)
                 .sensoryFeedback(.selection, trigger: viewModel.isPaused)
@@ -124,6 +130,18 @@ struct HomeView: View {
         guard let index = all.firstIndex(where: { $0.id == viewModel.palette.id }) else { return }
         let next = all[(index + (forward ? 1 : -1) + all.count) % all.count]
         viewModel.updatePalette(next)
+    }
+
+    /// 火苗先渐弱熄灭再收尾；点火苗和点「熄灭」按钮走同一条路径。
+    private func startExtinguish() {
+        guard viewModel.phase == .burning, !isFlameDying else { return }
+        isFlameDying = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(CandleView.flameFadeDuration))
+            isFlameDying = false
+            guard viewModel.phase == .burning else { return }
+            viewModel.extinguish()
+        }
     }
 
     private var controls: some View {
@@ -160,9 +178,17 @@ struct HomeView: View {
                 .monospacedDigit()
                 .contentTransition(.numericText(countsDown: true))
                 .foregroundStyle(.orange)
-            Text(statusCaption)
-                .font(.caption)
-                .foregroundStyle(.orange)
+            HStack(spacing: 6) {
+                if viewModel.isRecording {
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 6, height: 6)
+                        .shadow(color: Color.red.opacity(0.7), radius: 3)
+                }
+                Text(statusCaption)
+            }
+            .font(.caption)
+            .foregroundStyle(.orange)
         }
     }
 
@@ -178,8 +204,9 @@ struct HomeView: View {
         case .idle: return "轻触点燃，烛光将随声音摇曳"
         case .burning:
             if viewModel.isFaceDown { return "已翻面 · 翻回手机继续" }
-            // 燃烧中不显示文案，但保留空行高度，避免暂停/继续时蜡烛跳位
-            return viewModel.isPaused ? "已暂停" : ""
+            if viewModel.isPaused { return "已暂停" }
+            // 录音指示灯：红点 + 文案，和暂停/翻面文案共用同一行，不改变控件高度。
+            return "录音中"
         }
     }
 
@@ -191,7 +218,8 @@ struct HomeView: View {
                 Button {
                     viewModel.ignite()
                 } label: {
-                    Label("点燃蜡烛", systemImage: "flame.fill")
+                    Label(viewModel.isStarting ? "正在点燃…" : "点燃蜡烛",
+                          systemImage: "flame.fill")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                 }
@@ -211,9 +239,10 @@ struct HomeView: View {
                     .controlSize(.large)
                     .buttonStyle(.glass)
                     .tint(.orange)
+                    .disabled(viewModel.isFaceDown)
 
                     Button {
-                        viewModel.extinguish()
+                        startExtinguish()
                     } label: {
                         Label("吾乃贤者", systemImage: "wind")
                             .font(.headline)

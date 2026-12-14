@@ -41,16 +41,23 @@ struct CandleView: View {
     @State private var recoverTask: Task<Void, Never>?
 
     var body: some View {
+        // 只在真的需要动的时候跑时间轴：点燃且未暂停、渐弱熄灭、熄灭后的余烟。
+        // 空闲/暂停时用静态画布，避免整晚以 60fps 重绘整幅场景。
+        let animating = isDying || extinguishTime != nil || (isLit && !isPaused)
         Group {
             if reduceMotion {
                 Canvas { context, size in
                     drawScene(in: &context, size: size, t: 0)
                 }
-            } else {
-                TimelineView(.animation) { timeline in
+            } else if animating {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     Canvas { context, size in
                         drawScene(in: &context, size: size, t: timeline.date.timeIntervalSinceReferenceDate)
                     }
+                }
+            } else {
+                Canvas { context, size in
+                    drawScene(in: &context, size: size, t: Date().timeIntervalSinceReferenceDate)
                 }
             }
         }
@@ -59,7 +66,7 @@ struct CandleView: View {
                 let flame = flameHitRect(in: geo.size)
                 let body = bodyHitRect(in: geo.size)
                 ZStack {
-                    if let onTapFlame {
+                    if isLit, let onTapFlame {
                         Color.clear
                             .contentShape(Rectangle())
                             .frame(width: flame.width, height: flame.height)
@@ -76,7 +83,9 @@ struct CandleView: View {
                             .position(x: body.midX, y: body.midY)
                             .onTapGesture { onTapBody() }
                             .accessibilityElement()
-                            .accessibilityLabel(isPaused ? "继续燃烧" : "暂停燃烧")
+                            .accessibilityLabel(isLit
+                                                ? (isPaused ? "继续燃烧" : "暂停燃烧")
+                                                : "点燃蜡烛")
                             .accessibilityAddTraits(.isButton)
                     }
                 }
@@ -94,6 +103,16 @@ struct CandleView: View {
         }
         .onDisappear {
             recoverTask?.cancel()
+        }
+        .task(id: extinguishTime) {
+            guard let target = extinguishTime else { return }
+            let remaining = 3.2 - (Date().timeIntervalSinceReferenceDate - target)
+            if remaining > 0 {
+                try? await Task.sleep(for: .seconds(remaining))
+            }
+            if !Task.isCancelled {
+                extinguishTime = nil
+            }
         }
         .accessibilityLabel("蜡烛")
     }

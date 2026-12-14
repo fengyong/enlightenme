@@ -24,7 +24,7 @@
 
 功能
 • 点燃、暂停、熄灭，随时可控
-• 燃烧时长可调（1–240 分钟）
+• 燃烧时长可选（5–90 分钟）
 • 烛火实时跟随环境音量变化，并显示当前声音强度
 • 翻面朝下：自动暂停并允许熄屏；翻回后继续
 • 燃烧全程可录音，结束后可在历史记录里回放
@@ -62,7 +62,7 @@
 
 ### 网址
 
-- 隐私政策 URL（必填）：`https://fengyong.github.io/enlightenme/privacy-policy.html`
+- 隐私政策 URL（必填）：`https://fengyong.github.io/enlightenme/appstore/privacy-policy.html`
 - 支持 URL（必填）：`https://fengyong.github.io/enlightenme/support.html`
 - 营销 URL（可选）：留空
 
@@ -109,12 +109,12 @@ xcodebuild archive \
 ## 4. 提交前自检
 
 - [x] 主屏图标名与 App Store 名称一致（已在工程加 `INFOPLIST_KEY_CFBundleDisplayName: 声波蜡烛`，并重新生成工程）
-- [ ] 提交前重新核对描述里的功能数字（配色数量、时长范围等可能随开发变化）
-- [ ] 权限描述与实际行为一致：`NSPhotoLibraryAddUsageDescription`（"保存打卡照片或视频到相册"）在代码里没有任何对应调用，删掉或接上存相册功能
-- [ ] 隐私政策里的联系邮箱已换成真实邮箱（当前是 `TODO@example.com` 占位）
+- [x] 提交前重新核对描述里的功能数字（配色 4 种、时长 5–90 分钟，与当前实现一致）
+- [x] 权限描述与实际行为一致：已移除未使用的 `NSPhotoLibraryAddUsageDescription`；隐私政策也写明不会向系统相册写入内容
+- [x] 隐私政策里的联系邮箱已换成真实邮箱（`fengyong@ustc.edu`）
 - [ ] 隐私政策与 App 隐私问卷口径一致（未收集数据 / 无网络）
 - [ ] 截图不含未实现的功能
-- [ ] 无后台模式：切后台录音会断流，若审核问起，按「翻面或切后台会暂停」如实说明
+- [x] 无后台模式：切后台/锁屏会自动暂停本场燃烧，回到前台点「继续」即可
 
 ## 5. Apple 侧待办
 

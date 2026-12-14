@@ -9,8 +9,8 @@ struct CheckInView: View {
     @State private var pickerType: CameraPicker.MediaType?
     @State private var capturedImage: UIImage?
     @State private var capturedVideoURL: URL?
-    @State private var previewMedia: CheckInMedia?
     @State private var showPermissionAlert = false
+    @State private var showSaveError = false
 
     var body: some View {
         NavigationStack {
@@ -20,8 +20,8 @@ struct CheckInView: View {
                 VStack(spacing: 28) {
                     Spacer()
 
-                    if let media = previewMedia {
-                        previewPanel(media)
+                    if hasPreview {
+                        previewPanel
                     } else {
                         VStack(spacing: 10) {
                             Image(systemName: "camera.aperture")
@@ -32,7 +32,7 @@ struct CheckInView: View {
                                 .foregroundStyle(.white)
                             Text("拍张照片或录段视频，记录本次烛光")
                                 .font(.subheadline)
-                                .foregroundStyle(.white.opacity(0.5))
+                                .foregroundStyle(.white.opacity(0.6))
                         }
 
                         GlassEffectContainer(spacing: 12) {
@@ -59,11 +59,9 @@ struct CheckInView: View {
 
                     Spacer()
 
-                    if previewMedia != nil {
+                    if hasPreview {
                         Button("保存打卡") {
-                            if let media = previewMedia {
-                                onSave(media)
-                            }
+                            saveCheckIn()
                         }
                         .font(.headline)
                         .controlSize(.large)
@@ -71,6 +69,11 @@ struct CheckInView: View {
                         .tint(.orange)
                         .padding(.bottom, 20)
                     }
+                }
+                .alert("保存打卡失败", isPresented: $showSaveError) {
+                    Button("好", role: .cancel) {}
+                } message: {
+                    Text("没有成功写入本地，请重试或检查可用存储空间。")
                 }
             }
             .navigationTitle("")
@@ -97,16 +100,20 @@ struct CheckInView: View {
         }
     }
 
+    private var hasPreview: Bool {
+        capturedImage != nil || capturedVideoURL != nil
+    }
+
     @ViewBuilder
-    private func previewPanel(_ media: CheckInMedia) -> some View {
+    private var previewPanel: some View {
         VStack(spacing: 18) {
-            if media.kind == .photo, let image = capturedImage {
+            if let image = capturedImage {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
                     .frame(maxHeight: 380)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
-            } else if media.kind == .video, let url = capturedVideoURL {
+            } else if let url = capturedVideoURL {
                 VideoPreview(url: url)
                     .frame(height: 380)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
@@ -114,7 +121,6 @@ struct CheckInView: View {
             Button("重拍") {
                 capturedImage = nil
                 capturedVideoURL = nil
-                previewMedia = nil
             }
             .font(.subheadline)
             .buttonStyle(.glass)
@@ -150,12 +156,24 @@ struct CheckInView: View {
     }
 
     private func handleCapture(image: UIImage?, videoURL: URL?) {
-        if let image = image {
-            capturedImage = image
-            previewMedia = MediaStore.savePhoto(image)
-        } else if let url = videoURL {
-            capturedVideoURL = url
-            previewMedia = MediaStore.saveVideo(at: url)
+        capturedImage = image
+        capturedVideoURL = videoURL
+    }
+
+    /// 用户确认后才真正落盘；重拍/关闭弹窗都不会留下无记录的媒体文件。
+    private func saveCheckIn() {
+        if let image = capturedImage {
+            guard let media = MediaStore.savePhoto(image) else {
+                showSaveError = true
+                return
+            }
+            onSave(media)
+        } else if let url = capturedVideoURL {
+            guard let media = MediaStore.saveVideo(at: url) else {
+                showSaveError = true
+                return
+            }
+            onSave(media)
         }
     }
 }

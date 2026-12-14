@@ -32,8 +32,8 @@ struct CandleSession: Codable, Identifiable, Equatable {
 
     var formattedDate: String {
         let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy年M月d日 HH:mm"
         return formatter.string(from: createdAt)
     }
 
